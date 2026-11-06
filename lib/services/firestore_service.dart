@@ -28,7 +28,6 @@ class FirestoreService {
   Stream<UserModel?> streamUser(String uid) => _users
       .doc(uid)
       .snapshots()
-      .where((s) => !s.metadata.hasPendingWrites)
       .map((s) => s.exists ? UserModel.fromMap(s.id, s.data()!) : null);
 
   Stream<UserModel?> streamUserById(String uid) => _users

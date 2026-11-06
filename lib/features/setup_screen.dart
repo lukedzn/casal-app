@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 import '../core/theme.dart';
 import '../models/user_model.dart';
 import '../providers/providers.dart';
+import 'home_shell.dart';
 
 class SetupScreen extends ConsumerStatefulWidget {
   const SetupScreen({super.key});
@@ -85,7 +86,11 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
         whatsappPhone: _phone.text.trim().isEmpty ? null : _phone.text.trim(),
       ));
 
-      // Sucesso: AuthGate atualiza automaticamente com os streams
+      if (!mounted) return;
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute(builder: (_) => const HomeShell()),
+        (route) => false,
+      );
     } on TimeoutException {
       setState(() {
         _error = 'O servidor demorou a responder. Verifique sua conexão com a internet.';
@@ -305,7 +310,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
                                   width: 20,
                                   child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
                                 )
-                              : Text(_isCreatingCouple ? 'Criar Nosso Espaço ❤️' : 'Entrar e Conectar ❤️'),
+                              : Text(_isCreatingCouple ? 'Criar Novo Casal ❤️' : 'Entrar no Casal ❤️'),
                         ),
                       ],
                     ),
