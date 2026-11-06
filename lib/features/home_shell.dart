@@ -65,7 +65,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Text(
-                      partner != null ? 'Você & ${partner.nome}' : 'Nós Dois',
+                      partner != null ? 'Você & ${partner.nome}' : 'CASAL L&I',
                       style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
                     ),
                     if (couple?.daysTogether != null)

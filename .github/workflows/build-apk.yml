@@ -21,22 +21,30 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Gerar pasta android (preservando lib, pubspec e google-services)
+      - name: Gerar pasta android (preservando lib, pubspec, assets e google-services)
         run: |
           cp -r lib /tmp/lib_bak && cp pubspec.yaml /tmp/pubspec_bak.yaml
+          [ -d assets ] && cp -r assets /tmp/assets_bak || true
           [ -f google-services.json ] && cp google-services.json /tmp/google-services.json || true
           flutter create --org com.nos2 --project-name casal_app --platforms=android .
           rm -rf lib && cp -r /tmp/lib_bak lib && cp /tmp/pubspec_bak.yaml pubspec.yaml
+          [ -d /tmp/assets_bak ] && rm -rf assets && cp -r /tmp/assets_bak assets || true
           if [ -f /tmp/google-services.json ]; then
             mkdir -p android/app
             cp /tmp/google-services.json android/app/google-services.json
           fi
+          # Injeta o ícone personalizado "CASAL L&I" em todas as densidades do Android
+          if [ -d assets/res ]; then
+            cp -rf assets/res/* android/app/src/main/res/
+          fi
 
-      - name: Ajustes Android (minSdk 23, internet, notificações, google-services)
+      - name: Ajustes Android (minSdk 23, internet, notificações, google-services, nome CASAL L&I)
         run: |
           for f in android/app/build.gradle android/app/build.gradle.kts; do
             [ -f "$f" ] && sed -i -E 's/minSdk(Version)?( =|) *(flutter\.minSdkVersion|[0-9]+)/minSdk\1\2 23/' "$f" || true
           done
+          # Altera o nome do aplicativo no Android para "CASAL L&I"
+          sed -i -E 's/android:label="[^"]*"/android:label="CASAL L\&amp;I"/' android/app/src/main/AndroidManifest.xml
           sed -i 's#<application#<uses-permission android:name="android.permission.INTERNET"/>\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>\n    <application#' android/app/src/main/AndroidManifest.xml
           if [ -f android/build.gradle ]; then
             sed -i "s#dependencies {#dependencies {\n        classpath 'com.google.gms:google-services:4.4.2'#" android/build.gradle || true
@@ -48,7 +56,11 @@ jobs:
       - run: flutter pub get
       - run: flutter build apk --release
 
+      - name: Renomear APK para CASAL_L_I.apk
+        run: |
+          cp build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/CASAL_L_I.apk
+
       - uses: actions/upload-artifact@v4
         with:
-          name: casal-apk
-          path: build/app/outputs/flutter-apk/app-release.apk
+          name: CASAL_L_I-apk
+          path: build/app/outputs/flutter-apk/CASAL_L_I.apk

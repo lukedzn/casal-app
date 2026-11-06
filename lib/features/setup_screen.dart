@@ -129,7 +129,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
                 ),
                 const SizedBox(height: 16),
                 const Text(
-                  'Nós Dois',
+                  'CASAL L&I',
                   style: TextStyle(
                     fontSize: 28,
                     fontWeight: FontWeight.w800,
