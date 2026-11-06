@@ -1,0 +1,54 @@
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../models/capsule_model.dart';
+import '../models/couple_model.dart';
+import '../models/match_model.dart';
+import '../models/user_model.dart';
+import '../services/firestore_service.dart';
+import '../services/notification_service.dart';
+
+final firestoreServiceProvider = Provider<FirestoreService>((ref) => FirestoreService());
+final notificationServiceProvider = Provider<NotificationService>((ref) => NotificationService());
+
+/// UID do usuário logado (login anônimo feito no main).
+final authUidProvider = Provider<String>((ref) => FirebaseAuth.instance.currentUser!.uid);
+
+final currentUserProvider = StreamProvider<UserModel?>((ref) {
+  return ref.watch(firestoreServiceProvider).streamUser(ref.watch(authUidProvider));
+});
+
+/// Informações da sala/casal atual
+final coupleProvider = StreamProvider<CoupleModel?>((ref) {
+  final user = ref.watch(currentUserProvider).valueOrNull;
+  final coupleId = user?.coupleId;
+  if (coupleId == null || coupleId.isEmpty) return Stream.value(null);
+  return ref.watch(firestoreServiceProvider).streamCouple(coupleId);
+});
+
+/// O parceiro/parceira conectado ao casal
+final partnerProvider = StreamProvider<UserModel?>((ref) {
+  final uid = ref.watch(authUidProvider);
+  final couple = ref.watch(coupleProvider).valueOrNull;
+  if (couple == null) return Stream.value(null);
+
+  final partnerId = couple.partner1Id == uid ? couple.partner2Id : couple.partner1Id;
+  if (partnerId == null || partnerId.isEmpty) return Stream.value(null);
+
+  return ref.watch(firestoreServiceProvider).streamUserById(partnerId);
+});
+
+final capsulesProvider = StreamProvider<List<CapsuleModel>>((ref) {
+  final user = ref.watch(currentUserProvider).valueOrNull;
+  final uid = ref.watch(authUidProvider);
+  final coupleId = user?.coupleId;
+  if (coupleId == null || coupleId.isEmpty) return Stream.value([]);
+  return ref.watch(firestoreServiceProvider).streamReceivedCapsules(coupleId, uid);
+});
+
+final matchesProvider = StreamProvider<List<MatchModel>>((ref) {
+  final user = ref.watch(currentUserProvider).valueOrNull;
+  final coupleId = user?.coupleId;
+  if (coupleId == null || coupleId.isEmpty) return Stream.value([]);
+  return ref.watch(firestoreServiceProvider).streamMatches(coupleId);
+});

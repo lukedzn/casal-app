@@ -1,0 +1,10 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Troque por uma lista com os 2 UIDs do casal para travar de vez:
+    // allow read, write: if request.auth.uid in ['UID_A', 'UID_B'];
+    match /{document=**} {
+      allow read, write: if request.auth != null;
+    }
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "809828008803",
+    "project_id": "casal-fe207",
+    "storage_bucket": "casal-fe207.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:809828008803:android:06d059faea21283ef78956",
+        "android_client_info": {
+          "package_name": "com.nos2.casal_app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyChTxsNiu6E98EZKQxe0Gm80szQjfv9iRM"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
