@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -508,7 +509,16 @@ class _CapsuleCard extends ConsumerWidget {
               if (capsule.tipo == CapsuleType.imagem)
                 ClipRRect(
                   borderRadius: BorderRadius.circular(16),
-                  child: Image.network(capsule.conteudo, fit: BoxFit.contain),
+                  child: capsule.conteudo.startsWith('http')
+                      ? Image.network(capsule.conteudo, fit: BoxFit.contain)
+                      : Image.memory(
+                          base64Decode(
+                            capsule.conteudo.contains(',')
+                                ? capsule.conteudo.split(',').last
+                                : capsule.conteudo,
+                          ),
+                          fit: BoxFit.contain,
+                        ),
                 )
               else
                 Container(

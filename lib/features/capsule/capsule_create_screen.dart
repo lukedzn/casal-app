@@ -1,11 +1,10 @@
+import 'dart:convert';
 import 'dart:io';
 
-import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
-import 'package:uuid/uuid.dart';
 
 import '../../core/constants.dart';
 import '../../models/capsule_model.dart';
@@ -46,7 +45,12 @@ class _CapsuleCreateScreenState extends ConsumerState<CapsuleCreateScreen> {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
 
   Future<void> _pickImage() async {
-    final x = await ImagePicker().pickImage(source: ImageSource.gallery, imageQuality: 80);
+    final x = await ImagePicker().pickImage(
+      source: ImageSource.gallery,
+      imageQuality: 70,
+      maxWidth: 1024,
+      maxHeight: 1024,
+    );
     if (x != null) setState(() => _image = File(x.path));
   }
 
@@ -83,11 +87,8 @@ class _CapsuleCreateScreenState extends ConsumerState<CapsuleCreateScreen> {
     try {
       String conteudo;
       if (_tipo == CapsuleType.imagem) {
-        final fileName = '${const Uuid().v4()}.jpg';
-        final storageRef = FirebaseStorage.instance.ref().child('capsules').child(fileName);
-        final metadata = SettableMetadata(contentType: 'image/jpeg');
-        final snapshot = await storageRef.putFile(_image!, metadata);
-        conteudo = await snapshot.ref.getDownloadURL();
+        final bytes = await _image!.readAsBytes();
+        conteudo = base64Encode(bytes);
       } else {
         conteudo = _text.text.trim();
       }
