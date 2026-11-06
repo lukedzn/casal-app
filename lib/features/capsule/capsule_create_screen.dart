@@ -83,9 +83,11 @@ class _CapsuleCreateScreenState extends ConsumerState<CapsuleCreateScreen> {
     try {
       String conteudo;
       if (_tipo == CapsuleType.imagem) {
-        final storageRef = FirebaseStorage.instance.ref('capsules/${const Uuid().v4()}.jpg');
-        await storageRef.putFile(_image!);
-        conteudo = await storageRef.getDownloadURL();
+        final fileName = '${const Uuid().v4()}.jpg';
+        final storageRef = FirebaseStorage.instance.ref().child('capsules').child(fileName);
+        final metadata = SettableMetadata(contentType: 'image/jpeg');
+        final snapshot = await storageRef.putFile(_image!, metadata);
+        conteudo = await snapshot.ref.getDownloadURL();
       } else {
         conteudo = _text.text.trim();
       }
