@@ -46,6 +46,13 @@ final capsulesProvider = StreamProvider<List<CapsuleModel>>((ref) {
   return ref.watch(firestoreServiceProvider).streamReceivedCapsules(coupleId, uid);
 });
 
+final coupleCapsulesProvider = StreamProvider<List<CapsuleModel>>((ref) {
+  final user = ref.watch(currentUserProvider).valueOrNull;
+  final coupleId = user?.coupleId;
+  if (coupleId == null || coupleId.isEmpty) return Stream.value([]);
+  return ref.watch(firestoreServiceProvider).streamCoupleCapsules(coupleId);
+});
+
 final matchesProvider = StreamProvider<List<MatchModel>>((ref) {
   final user = ref.watch(currentUserProvider).valueOrNull;
   final coupleId = user?.coupleId;

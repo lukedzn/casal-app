@@ -107,6 +107,19 @@ class FirestoreService {
     return ref.id;
   }
 
+  /// Todos os envelopes do casal (para filtrar entre recebidos e enviados)
+  Stream<List<CapsuleModel>> streamCoupleCapsules(String coupleId) {
+    if (coupleId.isEmpty) return Stream.value([]);
+    return _capsules
+        .where('couple_id', isEqualTo: coupleId)
+        .snapshots()
+        .map((q) {
+      final list = q.docs.map((d) => CapsuleModel.fromMap(d.id, d.data())).toList();
+      list.sort((a, b) => b.timestampCriacao.compareTo(a.timestampCriacao));
+      return list;
+    });
+  }
+
   /// Envelopes recebidos por [uid] dentro do casal.
   Stream<List<CapsuleModel>> streamReceivedCapsules(String coupleId, String uid) {
     if (coupleId.isEmpty) return Stream.value([]);

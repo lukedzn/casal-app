@@ -54,12 +54,15 @@ class _CapsuleCreateScreenState extends ConsumerState<CapsuleCreateScreen> {
     final now = DateTime.now();
     final d = await showDatePicker(
       context: context,
-      initialDate: now.add(const Duration(days: 1)),
+      initialDate: _date ?? now,
       firstDate: now,
       lastDate: now.add(const Duration(days: 3650)),
     );
     if (d == null || !mounted) return;
-    final t = await showTimePicker(context: context, initialTime: const TimeOfDay(hour: 9, minute: 0));
+    final t = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(now.add(const Duration(minutes: 5))),
+    );
     if (t == null) return;
     setState(() => _date = DateTime(d.year, d.month, d.day, t.hour, t.minute));
   }

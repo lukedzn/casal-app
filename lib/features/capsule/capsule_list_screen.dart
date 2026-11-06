@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 
 import '../../core/constants.dart';
 import '../../core/theme.dart';
@@ -8,27 +11,70 @@ import '../../models/capsule_model.dart';
 import '../../providers/providers.dart';
 import 'capsule_create_screen.dart';
 
-class CapsuleListScreen extends ConsumerWidget {
+class CapsuleListScreen extends ConsumerStatefulWidget {
   const CapsuleListScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final capsules = ref.watch(capsulesProvider);
+  ConsumerState<CapsuleListScreen> createState() => _CapsuleListScreenState();
+}
+
+class _CapsuleListScreenState extends ConsumerState<CapsuleListScreen>
+    with SingleTickerProviderStateMixin {
+  late TabController _tabController;
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _tabController = TabController(length: 2, vsync: this);
+    // Atualiza a tela a cada 5 segundos para que envelopes com horário
+    // destranquem automaticamente em tempo real sem precisar reabrir o app!
+    _timer = Timer.periodic(const Duration(seconds: 5), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _tabController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final uid = ref.watch(authUidProvider);
+    final allCapsulesAsync = ref.watch(coupleCapsulesProvider);
     final couple = ref.watch(coupleProvider).valueOrNull;
     final partner = ref.watch(partnerProvider).valueOrNull;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Seus envelopes')),
+      appBar: AppBar(
+        title: const Text('Envelopes do Amor'),
+        bottom: TabBar(
+          controller: _tabController,
+          labelColor: AppTheme.primaryColor,
+          unselectedLabelColor: const Color(0xFF64748B),
+          indicatorColor: AppTheme.primaryColor,
+          indicatorWeight: 3,
+          labelStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+          tabs: const [
+            Tab(text: 'Para Você 📬'),
+            Tab(text: 'Enviados por Você 💌'),
+          ],
+        ),
+      ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => Navigator.push(
           context,
           MaterialPageRoute(builder: (_) => const CapsuleCreateScreen()),
         ),
-        icon: const Icon(Icons.edit_outlined),
-        label: const Text('Novo envelope'),
+        icon: const Icon(Icons.add),
+        label: const Text('Novo Envelope'),
       ),
       body: Column(
         children: [
+          // Banner de Pareamento (se parceiro ainda não entrou)
           if (couple != null && partner == null)
             Container(
               margin: const EdgeInsets.fromLTRB(16, 12, 16, 4),
@@ -47,7 +93,7 @@ class CapsuleListScreen extends ConsumerWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         const Text(
-                          'Aguardando seu par entrar ❤️',
+                          'Aguardando seu amor conectar ❤️',
                           style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: Color(0xFF9F1239)),
                         ),
                         Text(
@@ -73,18 +119,31 @@ class CapsuleListScreen extends ConsumerWidget {
                 ],
               ),
             ),
+
           Expanded(
-            child: capsules.when(
+            child: allCapsulesAsync.when(
               loading: () => const Center(child: CircularProgressIndicator()),
               error: (e, _) => Center(child: Text('Erro: $e')),
-              data: (list) {
-                if (list.isEmpty) {
-                  return const Center(child: Text('Nenhum envelope ainda 💌'));
-                }
-                return ListView.builder(
-                  padding: const EdgeInsets.fromLTRB(12, 12, 12, 88),
-                  itemCount: list.length,
-                  itemBuilder: (_, i) => _CapsuleTile(capsule: list[i]),
+              data: (all) {
+                final recebidos = all.where((c) => c.idDestinatario == uid).toList();
+                final enviados = all.where((c) => c.idRemetente == uid).toList();
+
+                return TabBarView(
+                  controller: _tabController,
+                  children: [
+                    // Aba 1: Recebidos
+                    _buildCapsuleList(
+                      list: recebidos,
+                      isReceived: true,
+                      emptyMessage: 'Você ainda não recebeu nenhum envelope.\nQue tal avisar seu amor? 💌',
+                    ),
+                    // Aba 2: Enviados
+                    _buildCapsuleList(
+                      list: enviados,
+                      isReceived: false,
+                      emptyMessage: 'Você ainda não enviou nenhum envelope surpresa.\nToque em "Novo Envelope" abaixo!',
+                    ),
+                  ],
                 );
               },
             ),
@@ -93,50 +152,325 @@ class CapsuleListScreen extends ConsumerWidget {
       ),
     );
   }
+
+  Widget _buildCapsuleList({
+    required List<CapsuleModel> list,
+    required bool isReceived,
+    required String emptyMessage,
+  }) {
+    if (list.isEmpty) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(32),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.mail_outline, size: 56, color: Colors.grey.shade400),
+              const SizedBox(height: 16),
+              Text(
+                emptyMessage,
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 14, color: Color(0xFF64748B), height: 1.4),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return ListView.builder(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 88),
+      itemCount: list.length,
+      itemBuilder: (_, i) => _CapsuleCard(
+        capsule: list[i],
+        isReceived: isReceived,
+      ),
+    );
+  }
 }
 
-class _CapsuleTile extends ConsumerWidget {
-  const _CapsuleTile({required this.capsule});
+class _CapsuleCard extends ConsumerWidget {
+  const _CapsuleCard({required this.capsule, required this.isReceived});
 
   final CapsuleModel capsule;
+  final bool isReceived;
+
+  String _formatTimeLeft(DateTime target) {
+    final diff = target.difference(DateTime.now());
+    if (diff.isNegative) return 'Chegou a hora!';
+    if (diff.inDays > 0) {
+      return '${diff.inDays}d ${diff.inHours % 24}h restantes';
+    }
+    if (diff.inHours > 0) {
+      return '${diff.inHours}h ${diff.inMinutes % 60}m restantes';
+    }
+    if (diff.inMinutes > 0) {
+      return '${diff.inMinutes} minuto${diff.inMinutes > 1 ? 's' : ''}';
+    }
+    return '${diff.inSeconds} segundos';
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final status = capsule.statusEfetivo;
     final locked = status == CapsuleStatus.bloqueado;
+    final isRead = status == CapsuleStatus.lido;
+    final isDate = capsule.desbloqueioData != null;
+
+    Color badgeColor;
+    IconData leadingIcon;
+    String statusTitle;
+    String statusSubtitle;
+
+    if (locked) {
+      badgeColor = const Color(0xFFD97706); // Amber
+      leadingIcon = Icons.lock_clock_outlined;
+      statusTitle = 'Envelope Trancado 🔒';
+      if (isDate) {
+        statusSubtitle = 'Abre em ${DateFormat('dd/MM às HH:mm').format(capsule.desbloqueioData!)} • ${_formatTimeLeft(capsule.desbloqueioData!)}';
+      } else {
+        statusSubtitle = 'Condição: "${capsule.desbloqueioTag}"';
+      }
+    } else if (isRead) {
+      badgeColor = const Color(0xFF10B981); // Emerald
+      leadingIcon = Icons.mark_email_read_outlined;
+      statusTitle = 'Envelope Aberto 💌';
+      statusSubtitle = isDate
+          ? 'Liberado em ${DateFormat('dd/MM/yyyy').format(capsule.desbloqueioData!)}'
+          : 'Liberado na condição: "${capsule.desbloqueioTag}"';
+    } else {
+      // Liberado / Disponível para abrir!
+      badgeColor = AppTheme.primaryColor;
+      leadingIcon = Icons.mark_email_unread_outlined;
+      statusTitle = 'Pronto para Abrir! ✨';
+      statusSubtitle = isDate
+          ? 'O momento chegou! Liberado às ${DateFormat('HH:mm').format(capsule.desbloqueioData!)}'
+          : 'A condição "${capsule.desbloqueioTag}" foi liberada!';
+    }
 
     return Card(
-      child: ListTile(
-        leading: Icon(
-          locked
-              ? Icons.lock
-              : status == CapsuleStatus.lido
-                  ? Icons.mark_email_read_outlined
-                  : Icons.mail_outline,
+      elevation: 1,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: BorderSide(
+          color: !locked && !isRead ? AppTheme.primaryColor.withOpacity(0.5) : const Color(0xFFE2E8F0),
+          width: !locked && !isRead ? 1.8 : 1,
         ),
-        title: Text(locked
-            ? 'Envelope bloqueado'
-            : status == CapsuleStatus.lido
-                ? 'Envelope aberto'
-                : 'Envelope liberado'),
-        subtitle: Text(capsule.regraTexto), // nunca mostra o conteúdo se bloqueado
-        trailing: locked && capsule.desbloqueioTag != null
-            ? TextButton(onPressed: () => _liberar(context, ref), child: const Text('Liberar'))
-            : null,
-        onTap: locked ? null : () => _abrir(context, ref),
+      ),
+      margin: const EdgeInsets.only(bottom: 12),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: () {
+          if (isReceived) {
+            if (locked) {
+              _showLockedDialog(context);
+            } else {
+              _abrir(context, ref);
+            }
+          } else {
+            _showSentInfoDialog(context);
+          }
+        },
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: badgeColor.withOpacity(0.12),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Center(
+                      child: Icon(leadingIcon, color: badgeColor, size: 24),
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          statusTitle,
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                            color: badgeColor,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          statusSubtitle,
+                          style: const TextStyle(fontSize: 12, color: Color(0xFF64748B), height: 1.3),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              const Divider(height: 1, color: Color(0xFFF1F5F9)),
+              const SizedBox(height: 12),
+
+              // Barra inferior de botões de ação
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    'Criado em ${DateFormat('dd/MM/yyyy').format(capsule.timestampCriacao)}',
+                    style: const TextStyle(fontSize: 11, color: Color(0xFF94A3B8)),
+                  ),
+                  if (isReceived) ...[
+                    if (locked && !isDate)
+                      FilledButton.tonal(
+                        onPressed: () => _liberarTag(context, ref),
+                        style: FilledButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                          textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                        ),
+                        child: const Text('Liberar Agora'),
+                      )
+                    else if (locked && isDate)
+                      OutlinedButton.icon(
+                        onPressed: () => _showLockedDialog(context),
+                        icon: const Icon(Icons.timer_outlined, size: 14),
+                        label: const Text('Ver Horário'),
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                          textStyle: const TextStyle(fontSize: 12),
+                        ),
+                      )
+                    else
+                      FilledButton.icon(
+                        onPressed: () => _abrir(context, ref),
+                        icon: const Icon(Icons.favorite, size: 14),
+                        label: Text(isRead ? 'Ler de Novo' : 'Abrir Envelope 💌'),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: AppTheme.primaryColor,
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                          textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
+                        ),
+                      ),
+                  ] else ...[
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: isRead ? const Color(0xFFECFDF5) : const Color(0xFFF1F5F9),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        isRead ? '✓ Seu amor já leu' : '⏳ Aguardando abertura',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: isRead ? const Color(0xFF059669) : const Color(0xFF64748B),
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
 
-  Future<void> _liberar(BuildContext context, WidgetRef ref) async {
+  void _showLockedDialog(BuildContext context) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        title: const Row(
+          children: [
+            Icon(Icons.lock_clock, color: Color(0xFFD97706)),
+            SizedBox(width: 8),
+            Text('Envelope Trancado'),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Este envelope foi preparado com muito carinho pelo seu amor e está lacrado a sete chaves!',
+              style: TextStyle(fontSize: 14, color: Color(0xFF334155), height: 1.4),
+            ),
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFEF3C7),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: const Color(0xFFFDE68A)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('Data e Horário de Abertura:', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF92400E))),
+                  const SizedBox(height: 4),
+                  Text(
+                    DateFormat('dd/MM/yyyy às HH:mm').format(capsule.desbloqueioData!),
+                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: Color(0xFF78350F)),
+                  ),
+                  const SizedBox(height: 4),
+                  Text('Faltam: ${_formatTimeLeft(capsule.desbloqueioData!)}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFFB45309))),
+                ],
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Vou esperar! ❤️'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showSentInfoDialog(BuildContext context) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        title: const Text('💌 Envelope que você enviou'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(capsule.regraTexto, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+            const SizedBox(height: 12),
+            Text(
+              'Status: ${capsule.status == CapsuleStatus.lido ? "Seu amor já abriu e leu essa cartinha! ❤️" : "Ainda está guardado esperando o momento certo."}',
+              style: const TextStyle(fontSize: 13, color: Color(0xFF475569)),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Fechar')),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _liberarTag(BuildContext context, WidgetRef ref) async {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
         title: const Text('Liberar envelope?'),
         content: Text('"${capsule.desbloqueioTag}"\n\nEssa situação está acontecendo agora?'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Ainda não')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Sim, abrir')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Sim, abrir!')),
         ],
       ),
     );
@@ -150,16 +484,57 @@ class _CapsuleTile extends ConsumerWidget {
     await showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('💌 Para você'),
-        content: SingleChildScrollView(
-          child: capsule.tipo == CapsuleType.imagem
-              ? Image.network(capsule.conteudo, fit: BoxFit.contain)
-              : SelectableText(capsule.conteudo),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        title: const Row(
+          children: [
+            Icon(Icons.mark_email_read, color: AppTheme.primaryColor),
+            SizedBox(width: 8),
+            Text('💌 Para Você'),
+          ],
         ),
-        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Fechar'))],
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (capsule.regraTexto.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Text(
+                    capsule.regraTexto,
+                    style: const TextStyle(fontSize: 12, color: Color(0xFF64748B), fontStyle: FontStyle.italic),
+                  ),
+                ),
+              if (capsule.tipo == CapsuleType.imagem)
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(16),
+                  child: Image.network(capsule.conteudo, fit: BoxFit.contain),
+                )
+              else
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFFF7F8),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: const Color(0xFFFFE4E6)),
+                  ),
+                  child: SelectableText(
+                    capsule.conteudo,
+                    style: const TextStyle(fontSize: 16, height: 1.5, color: Color(0xFF1E293B)),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        actions: [
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Guardar no Coração ❤️'),
+          ),
+        ],
       ),
     );
-    if (capsule.statusEfetivo != CapsuleStatus.lido) {
+    if (capsule.status != CapsuleStatus.lido) {
       await fs.setCapsuleStatus(capsule.id, CapsuleStatus.lido);
     }
   }
