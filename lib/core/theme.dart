@@ -12,7 +12,6 @@ class AppTheme {
       primary: primaryColor,
       secondary: secondaryColor,
       surface: Colors.white,
-      background: const Color(0xFFFAFAFB),
     ),
     scaffoldBackgroundColor: const Color(0xFFFBFBFC),
     appBarTheme: const AppBarTheme(
@@ -27,7 +26,7 @@ class AppTheme {
         letterSpacing: -0.3,
       ),
     ),
-    cardTheme: CardTheme(
+    cardTheme: CardThemeData(
       elevation: 0,
       color: Colors.white,
       shape: RoundedRectangleBorder(
@@ -71,13 +70,10 @@ class AppTheme {
         textStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
       ),
     ),
-    navigationBarTheme: NavigationBarThemeData(
+    navigationBarTheme: const NavigationBarThemeData(
       elevation: 3,
       backgroundColor: Colors.white,
-      indicatorColor: const Color(0xFFFFE4E6),
-      labelTextStyle: MaterialStateProperty.all(
-        const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-      ),
+      indicatorColor: Color(0xFFFFE4E6),
     ),
   );
 }
