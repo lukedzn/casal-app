@@ -137,6 +137,9 @@ class FirestoreService {
   Future<void> setCapsuleStatus(String id, CapsuleStatus status) =>
       _capsules.doc(id).update({'status': status.name});
 
+  Future<void> toggleCapsuleFavorite(String id, bool isFavorite) =>
+      _capsules.doc(id).update({'is_favorite': isFavorite});
+
   Future<void> deleteCapsule(String id) => _capsules.doc(id).delete();
 
   // ---------------- MATCHES ----------------

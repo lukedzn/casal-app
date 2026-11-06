@@ -27,7 +27,7 @@ class _CapsuleListScreenState extends ConsumerState<CapsuleListScreen>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 2, vsync: this);
+    _tabController = TabController(length: 3, vsync: this);
     // Atualiza a tela a cada 5 segundos para que envelopes com horário
     // destranquem automaticamente em tempo real sem precisar reabrir o app!
     _timer = Timer.periodic(const Duration(seconds: 5), (_) {
@@ -58,10 +58,11 @@ class _CapsuleListScreenState extends ConsumerState<CapsuleListScreen>
           unselectedLabelColor: const Color(0xFF64748B),
           indicatorColor: AppTheme.primaryColor,
           indicatorWeight: 3,
-          labelStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+          labelStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
           tabs: const [
             Tab(text: 'Para Você 📬'),
-            Tab(text: 'Enviados por Você 💌'),
+            Tab(text: 'Enviados 💌'),
+            Tab(text: 'Favoritas ⭐'),
           ],
         ),
       ),
@@ -128,6 +129,7 @@ class _CapsuleListScreenState extends ConsumerState<CapsuleListScreen>
               data: (all) {
                 final recebidos = all.where((c) => c.idDestinatario == uid).toList();
                 final enviados = all.where((c) => c.idRemetente == uid).toList();
+                final favoritas = all.where((c) => c.isFavorite).toList();
 
                 return TabBarView(
                   controller: _tabController,
@@ -143,6 +145,11 @@ class _CapsuleListScreenState extends ConsumerState<CapsuleListScreen>
                       list: enviados,
                       isReceived: false,
                       emptyMessage: 'Você ainda não enviou nenhum envelope surpresa.\nToque em "Novo Envelope" abaixo!',
+                    ),
+                    // Aba 3: Favoritas
+                    _buildFavoritesList(
+                      list: favoritas,
+                      currentUid: uid,
                     ),
                   ],
                 );
@@ -185,6 +192,55 @@ class _CapsuleListScreenState extends ConsumerState<CapsuleListScreen>
       itemBuilder: (_, i) => _CapsuleCard(
         capsule: list[i],
         isReceived: isReceived,
+      ),
+    );
+  }
+
+  Widget _buildFavoritesList({
+    required List<CapsuleModel> list,
+    required String currentUid,
+  }) {
+    if (list.isEmpty) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(32),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 72,
+                height: 72,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFEF3C7),
+                  shape: BoxShape.circle,
+                  border: Border.all(color: const Color(0xFFFDE68A), width: 2),
+                ),
+                child: const Icon(Icons.star_rounded, size: 40, color: Color(0xFFD97706)),
+              ),
+              const SizedBox(height: 16),
+              const Text(
+                'Nenhuma mensagem favoritada ainda',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF1E293B)),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Toque na estrelinha ⭐ em qualquer envelope especial para salvá-lo aqui junto com a data e hora exata em que foi enviado!',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 13, color: Color(0xFF64748B), height: 1.4),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return ListView.builder(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 88),
+      itemCount: list.length,
+      itemBuilder: (_, i) => _FavoriteCapsuleCard(
+        capsule: list[i],
+        currentUid: currentUid,
       ),
     );
   }
@@ -312,6 +368,25 @@ class _CapsuleCard extends ConsumerWidget {
                       ],
                     ),
                   ),
+                  // Botão de Favoritar
+                  IconButton(
+                    icon: Icon(
+                      capsule.isFavorite ? Icons.star_rounded : Icons.star_outline_rounded,
+                      color: capsule.isFavorite ? const Color(0xFFF59E0B) : const Color(0xFF94A3B8),
+                      size: 26,
+                    ),
+                    tooltip: capsule.isFavorite ? 'Remover dos favoritos' : 'Favoritar mensagem ⭐',
+                    onPressed: () async {
+                      final novoValor = !capsule.isFavorite;
+                      await ref.read(firestoreServiceProvider).toggleCapsuleFavorite(capsule.id, novoValor);
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(novoValor ? 'Mensagem favoritada! ⭐' : 'Removida dos favoritos'),
+                          duration: const Duration(seconds: 2),
+                        ),
+                      );
+                    },
+                  ),
                 ],
               ),
               const SizedBox(height: 12),
@@ -323,8 +398,8 @@ class _CapsuleCard extends ConsumerWidget {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Text(
-                    'Criado em ${DateFormat('dd/MM/yyyy').format(capsule.timestampCriacao)}',
-                    style: const TextStyle(fontSize: 11, color: Color(0xFF94A3B8)),
+                    'Enviada em ${DateFormat('dd/MM/yyyy às HH:mm').format(capsule.timestampCriacao)}',
+                    style: const TextStyle(fontSize: 11, color: Color(0xFF94A3B8), fontWeight: FontWeight.w500),
                   ),
                   if (isReceived) ...[
                     if (locked && !isDate)
@@ -448,6 +523,11 @@ class _CapsuleCard extends ConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(capsule.regraTexto, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+            const SizedBox(height: 8),
+            Text(
+              'Enviado em ${DateFormat('dd/MM/yyyy às HH:mm').format(capsule.timestampCriacao)}',
+              style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+            ),
             const SizedBox(height: 12),
             Text(
               'Status: ${capsule.status == CapsuleStatus.lido ? "Seu amor já abriu e leu essa cartinha! ❤️" : "Ainda está guardado esperando o momento certo."}',
@@ -486,11 +566,23 @@ class _CapsuleCard extends ConsumerWidget {
       context: context,
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-        title: const Row(
+        title: Row(
           children: [
-            Icon(Icons.mark_email_read, color: AppTheme.primaryColor),
-            SizedBox(width: 8),
-            Text('💌 Para Você'),
+            const Icon(Icons.mark_email_read, color: AppTheme.primaryColor),
+            const SizedBox(width: 8),
+            const Expanded(child: Text('💌 Para Você')),
+            IconButton(
+              icon: Icon(
+                capsule.isFavorite ? Icons.star_rounded : Icons.star_outline_rounded,
+                color: capsule.isFavorite ? const Color(0xFFF59E0B) : const Color(0xFF94A3B8),
+                size: 26,
+              ),
+              tooltip: 'Favoritar',
+              onPressed: () async {
+                await fs.toggleCapsuleFavorite(capsule.id, !capsule.isFavorite);
+                if (ctx.mounted) Navigator.pop(ctx);
+              },
+            ),
           ],
         ),
         content: SingleChildScrollView(
@@ -498,6 +590,13 @@ class _CapsuleCard extends ConsumerWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(
+                  'Enviada em ${DateFormat('dd/MM/yyyy às HH:mm').format(capsule.timestampCriacao)}',
+                  style: const TextStyle(fontSize: 11, color: Color(0xFF94A3B8), fontStyle: FontStyle.italic),
+                ),
+              ),
               if (capsule.regraTexto.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 12),
@@ -547,5 +646,272 @@ class _CapsuleCard extends ConsumerWidget {
     if (capsule.status != CapsuleStatus.lido) {
       await fs.setCapsuleStatus(capsule.id, CapsuleStatus.lido);
     }
+  }
+}
+
+/// Card de exibição especial para a Aba de Mensagens Favoritadas ⭐
+class _FavoriteCapsuleCard extends ConsumerWidget {
+  const _FavoriteCapsuleCard({
+    required this.capsule,
+    required this.currentUid,
+  });
+
+  final CapsuleModel capsule;
+  final String currentUid;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final isMe = capsule.idRemetente == currentUid;
+    final isLocked = capsule.statusEfetivo == CapsuleStatus.bloqueado;
+
+    return Card(
+      elevation: 2,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: const BorderSide(color: Color(0xFFFDE68A), width: 1.5),
+      ),
+      margin: const EdgeInsets.only(bottom: 16),
+      child: Container(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(20),
+          gradient: const LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Color(0xFFFFFBEB), Color(0xFFFFFFFF)],
+          ),
+        ),
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Cabeçalho da Favorita
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFEF3C7),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: const Color(0xFFFDE68A)),
+                  ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.star_rounded, color: Color(0xFFD97706), size: 16),
+                      SizedBox(width: 4),
+                      Text(
+                        'Favorita',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFFB45309),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: isMe ? const Color(0xFFF1F5F9) : const Color(0xFFFFE4E6),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    isMe ? 'De você' : 'Do seu Amor ❤️',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: isMe ? const Color(0xFF475569) : const Color(0xFFBE123C),
+                    ),
+                  ),
+                ),
+                const Spacer(),
+                IconButton(
+                  icon: const Icon(Icons.star_rounded, color: Color(0xFFF59E0B), size: 28),
+                  tooltip: 'Remover dos favoritos',
+                  onPressed: () async {
+                    await ref.read(firestoreServiceProvider).toggleCapsuleFavorite(capsule.id, false);
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Removida dos favoritos ⭐'),
+                        duration: Duration(seconds: 2),
+                      ),
+                    );
+                  },
+                ),
+              ],
+            ),
+
+            const SizedBox(height: 12),
+
+            // Data e Hora de Envio em destaque
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF8FAFC),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: const Color(0xFFE2E8F0)),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.calendar_month_outlined, size: 16, color: Color(0xFF64748B)),
+                  const SizedBox(width: 8),
+                  Text(
+                    'Enviada em: ',
+                    style: const TextStyle(fontSize: 12, color: Color(0xFF64748B), fontWeight: FontWeight.w500),
+                  ),
+                  Text(
+                    DateFormat('dd/MM/yyyy às HH:mm').format(capsule.timestampCriacao),
+                    style: const TextStyle(fontSize: 12, color: Color(0xFF0F172A), fontWeight: FontWeight.w800),
+                  ),
+                ],
+              ),
+            ),
+
+            const SizedBox(height: 14),
+
+            // Conteúdo do envelope
+            if (isLocked) ...[
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFEF3C7),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: const Color(0xFFFDE68A)),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.lock_clock, color: Color(0xFFD97706), size: 28),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Envelope ainda lacrado 🔒',
+                            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Color(0xFF78350F)),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            capsule.regraTexto,
+                            style: const TextStyle(fontSize: 12, color: Color(0xFF92400E)),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ] else if (capsule.tipo == CapsuleType.imagem) ...[
+              ClipRRect(
+                borderRadius: BorderRadius.circular(14),
+                child: capsule.conteudo.startsWith('http')
+                    ? Image.network(capsule.conteudo, height: 180, width: double.infinity, fit: BoxFit.cover)
+                    : Image.memory(
+                        base64Decode(
+                          capsule.conteudo.contains(',')
+                              ? capsule.conteudo.split(',').last
+                              : capsule.conteudo,
+                        ),
+                        height: 180,
+                        width: double.infinity,
+                        fit: BoxFit.cover,
+                      ),
+              ),
+            ] else ...[
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFFF7F8),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: const Color(0xFFFFE4E6)),
+                ),
+                child: Text(
+                  capsule.conteudo,
+                  style: const TextStyle(fontSize: 15, height: 1.45, color: Color(0xFF1E293B)),
+                ),
+              ),
+            ],
+
+            const SizedBox(height: 12),
+
+            // Rodapé com botão de abrir em tela cheia / reler
+            if (!isLocked)
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton.icon(
+                  onPressed: () => _abrirVisualizacao(context),
+                  icon: const Icon(Icons.open_in_new, size: 16),
+                  label: const Text('Ver Cartinha Completa'),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _abrirVisualizacao(BuildContext context) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        title: const Row(
+          children: [
+            Icon(Icons.star_rounded, color: Color(0xFFF59E0B)),
+            SizedBox(width: 8),
+            Text('⭐ Mensagem Favorita'),
+          ],
+        ),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Enviada em: ${DateFormat('dd/MM/yyyy às HH:mm').format(capsule.timestampCriacao)}',
+                style: const TextStyle(fontSize: 12, color: Color(0xFF64748B), fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 12),
+              if (capsule.tipo == CapsuleType.imagem)
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(16),
+                  child: capsule.conteudo.startsWith('http')
+                      ? Image.network(capsule.conteudo, fit: BoxFit.contain)
+                      : Image.memory(
+                          base64Decode(
+                            capsule.conteudo.contains(',')
+                                ? capsule.conteudo.split(',').last
+                                : capsule.conteudo,
+                          ),
+                          fit: BoxFit.contain,
+                        ),
+                )
+              else
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFFF7F8),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: const Color(0xFFFFE4E6)),
+                  ),
+                  child: SelectableText(
+                    capsule.conteudo,
+                    style: const TextStyle(fontSize: 16, height: 1.5, color: Color(0xFF1E293B)),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        actions: [
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Fechar'),
+          ),
+        ],
+      ),
+    );
   }
 }
