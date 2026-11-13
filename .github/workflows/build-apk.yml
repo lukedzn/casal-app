@@ -54,17 +54,7 @@ jobs:
           fi
           # Desativa lintVitalRelease de todos os subprojetos (evita NoSuchMethodError do AGP no CI)
           mkdir -p ~/.gradle/init.d
-          cat << 'EOF' > ~/.gradle/init.d/disable-lint.gradle
-allprojects {
-    afterEvaluate { project ->
-        project.tasks.matching { 
-            it.name.toLowerCase().contains("lintvital") || it.name.toLowerCase().contains("lintanalyze")
-        }.configureEach {
-            enabled = false
-        }
-    }
-}
-EOF
+          echo 'allprojects { afterEvaluate { project -> project.tasks.matching { it.name.toLowerCase().contains("lintvital") || it.name.toLowerCase().contains("lintanalyze") }.configureEach { enabled = false } } }' > ~/.gradle/init.d/disable-lint.gradle
 
       - run: flutter pub get
       - run: flutter build apk --release
