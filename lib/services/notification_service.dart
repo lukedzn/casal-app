@@ -10,6 +10,11 @@ class NotificationService {
     // FCM é opcional e best-effort
   }
 
+  /// Atalho de compatibilidade para envio via WhatsApp
+  Future<void> sendWhatsApp({required UserModel? to, required String text}) async {
+    await notifyPartnerViaWhatsApp(to: to, message: text);
+  }
+
   /// Abre o WhatsApp oficial diretamente na conversa com o parceiro,
   /// com a mensagem romântica pré-preenchida (100% confiável, sem necessidade de bots/APIs pagas!).
   /// Se o telefone do parceiro não estiver cadastrado, abre o seletor do WhatsApp para escolher a conversa.
@@ -56,4 +61,3 @@ class NotificationService {
     }
   }
 }
-
