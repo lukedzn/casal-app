@@ -14,7 +14,7 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: "21"
 
       - uses: subosito/flutter-action@v2
         with:
@@ -52,6 +52,19 @@ jobs:
           if [ -f android/app/build.gradle ]; then
             echo "apply plugin: 'com.google.gms.google-services'" >> android/app/build.gradle || true
           fi
+          # Desativa lintVitalRelease de todos os subprojetos (evita NoSuchMethodError do AGP no CI)
+          mkdir -p ~/.gradle/init.d
+          cat << 'EOF' > ~/.gradle/init.d/disable-lint.gradle
+allprojects {
+    afterEvaluate { project ->
+        project.tasks.matching { 
+            it.name.toLowerCase().contains("lintvital") || it.name.toLowerCase().contains("lintanalyze")
+        }.configureEach {
+            enabled = false
+        }
+    }
+}
+EOF
 
       - run: flutter pub get
       - run: flutter build apk --release
