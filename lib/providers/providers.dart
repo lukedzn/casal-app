@@ -2,7 +2,10 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/capsule_model.dart';
+import '../models/couple_event_model.dart';
 import '../models/couple_model.dart';
+import '../models/couple_quiz_model.dart';
+import '../models/daily_question_model.dart';
 import '../models/match_model.dart';
 import '../models/pet_model.dart';
 import '../models/reminder_model.dart';
@@ -76,4 +79,36 @@ final remindersProvider = StreamProvider<List<ReminderModel>>((ref) {
   final coupleId = user?.coupleId;
   if (coupleId == null || coupleId.isEmpty) return Stream.value([]);
   return ref.watch(firestoreServiceProvider).streamReminders(coupleId);
+});
+
+/// Perguntas do Dia (estilo SumOne)
+final dailyQuestionsProvider = StreamProvider<List<DailyQuestionModel>>((ref) {
+  final user = ref.watch(currentUserProvider).valueOrNull;
+  final coupleId = user?.coupleId;
+  if (coupleId == null || coupleId.isEmpty) return Stream.value([]);
+  return ref.watch(firestoreServiceProvider).streamDailyQuestions(coupleId);
+});
+
+/// Quizzes do Casal (estilo Paired)
+final quizzesProvider = StreamProvider<List<CoupleQuizModel>>((ref) {
+  final user = ref.watch(currentUserProvider).valueOrNull;
+  final coupleId = user?.coupleId;
+  if (coupleId == null || coupleId.isEmpty) return Stream.value([]);
+  return ref.watch(firestoreServiceProvider).streamQuizzes(coupleId);
+});
+
+/// Contagens regressivas de datas especiais (estilo Between)
+final coupleEventsProvider = StreamProvider<List<CoupleEventModel>>((ref) {
+  final user = ref.watch(currentUserProvider).valueOrNull;
+  final coupleId = user?.coupleId;
+  if (coupleId == null || coupleId.isEmpty) return Stream.value([]);
+  return ref.watch(firestoreServiceProvider).streamEvents(coupleId);
+});
+
+/// Lista de Planos / Bucket List do casal (estilo Between)
+final bucketItemsProvider = StreamProvider<List<BucketItemModel>>((ref) {
+  final user = ref.watch(currentUserProvider).valueOrNull;
+  final coupleId = user?.coupleId;
+  if (coupleId == null || coupleId.isEmpty) return Stream.value([]);
+  return ref.watch(firestoreServiceProvider).streamBucketItems(coupleId);
 });

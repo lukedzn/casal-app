@@ -12,6 +12,7 @@ import '../../models/pet_model.dart';
 import '../../providers/providers.dart';
 import 'pet_avatar_painter.dart';
 import 'pet_minigame_dialog.dart';
+import 'pet_room_painter.dart';
 
 class PetScreen extends ConsumerStatefulWidget {
   const PetScreen({super.key});
@@ -29,17 +30,28 @@ class _PetScreenState extends ConsumerState<PetScreen> with TickerProviderStateM
   bool _busy = false;
   String? _floatingEmoji;
   String? _customBubbleText;
+  String _interactionMode = 'idle'; // idle, purring, laughing, eating
+  DateTime? _lastRubTime;
 
-  // Estado para adoção inicial
   final TextEditingController _adoptNameController = TextEditingController(text: 'Mochi');
   PetSpecies _adoptSpecies = PetSpecies.gatinho;
 
-  static const _loveQuotes = [
-    'Amo muito vocês dois! 💕',
+  static const _headQuotes = [
+    'Mrrr... que cafuné gostoso! 🥰',
+    'Ronronando de tanto amor 💕',
+    'Faz mais carinho na minha orelhinha! ✨',
+  ];
+
+  static const _bellyQuotes = [
+    'Hihihi para!! Faz cócegas! 😂',
+    'Ahaha minha barriguinha! 😆💕',
+    'Paraa que eu não aguento rir! 🤣',
+  ];
+
+  static const _pawQuotes = [
+    'Ebaaa! Vamos brincar juntos? 🐾',
+    'Toca aqui, papais! ✋💖',
     'CASAL L&I é o melhor do mundo! ✨',
-    'Faz mais carinho! 🥰',
-    'Vocês combinam demais! 💖',
-    'Sou o mascote oficial do amor de vocês! 🐾',
   ];
 
   @override
@@ -55,16 +67,14 @@ class _PetScreenState extends ConsumerState<PetScreen> with TickerProviderStateM
       duration: const Duration(milliseconds: 420),
     );
 
-    // Piscada natural a cada 4 segundos
-    _blinkTimer = Timer.periodic(const Duration(milliseconds: 3800), (_) {
+    _blinkTimer = Timer.periodic(const Duration(milliseconds: 3600), (_) {
       if (!mounted) return;
       setState(() => _isBlinking = true);
-      Future.delayed(const Duration(milliseconds: 160), () {
+      Future.delayed(const Duration(milliseconds: 150), () {
         if (mounted) setState(() => _isBlinking = false);
       });
     });
 
-    // Atualiza barras de status em tempo real a cada 20s
     _refreshTimer = Timer.periodic(const Duration(seconds: 20), (_) {
       if (mounted) setState(() {});
     });
@@ -80,16 +90,25 @@ class _PetScreenState extends ConsumerState<PetScreen> with TickerProviderStateM
     super.dispose();
   }
 
-  void _triggerReaction(String emoji, {String? bubbleText}) {
+  void _triggerReaction(
+    String emoji, {
+    String? bubbleText,
+    String mode = 'purring',
+    bool jump = true,
+  }) {
     HapticFeedback.lightImpact();
-    _bounceController.forward(from: 0);
+    if (jump) _bounceController.forward(from: 0);
     setState(() {
       _floatingEmoji = emoji;
+      _interactionMode = mode;
       if (bubbleText != null) _customBubbleText = bubbleText;
     });
-    Future.delayed(const Duration(milliseconds: 1500), () {
+    Future.delayed(const Duration(milliseconds: 1600), () {
       if (mounted && _floatingEmoji == emoji) {
-        setState(() => _floatingEmoji = null);
+        setState(() {
+          _floatingEmoji = null;
+          _interactionMode = 'idle';
+        });
       }
     });
     if (bubbleText != null) {
@@ -101,6 +120,36 @@ class _PetScreenState extends ConsumerState<PetScreen> with TickerProviderStateM
     }
   }
 
+  /// Interação estilo Talking Tom por zona tocada no corpinho do bichinho!
+  void _handlePetTap(TapUpDetails details, double boxHeight, PetModel pet) {
+    if (pet.isSleeping) {
+      _triggerReaction('💤', bubbleText: 'Zzz... só mais 5 minutinhos... 😴', mode: 'idle', jump: false);
+      return;
+    }
+    final relY = details.localPosition.dy / boxHeight;
+    final rnd = Random();
+    if (relY < 0.45) {
+      // Cabeça / orelhinhas = cafuné ronronando!
+      _triggerReaction('💖', bubbleText: _headQuotes[rnd.nextInt(_headQuotes.length)], mode: 'purring', jump: false);
+    } else if (relY < 0.78) {
+      // Barriguinha = cócegas rindo!
+      HapticFeedback.mediumImpact();
+      _triggerReaction('😂', bubbleText: _bellyQuotes[rnd.nextInt(_bellyQuotes.length)], mode: 'laughing', jump: true);
+    } else {
+      // Patinhas = pulinho feliz!
+      _triggerReaction('🐾', bubbleText: _pawQuotes[rnd.nextInt(_pawQuotes.length)], mode: 'purring', jump: true);
+    }
+  }
+
+  /// Arrastar o dedo no Pet faz carinho contínuo estilo Talking Tom!
+  void _handlePetRub(PetModel pet) {
+    if (pet.isSleeping) return;
+    final now = DateTime.now();
+    if (_lastRubTime != null && now.difference(_lastRubTime!).inMilliseconds < 500) return;
+    _lastRubTime = now;
+    _triggerReaction('✨', bubbleText: 'Aiii que carinho gostoso! Ronronando... 🥰', mode: 'purring', jump: false);
+  }
+
   Future<void> _adoptPet() async {
     final couple = ref.read(coupleProvider).valueOrNull;
     if (couple == null) return;
@@ -110,7 +159,7 @@ class _PetScreenState extends ConsumerState<PetScreen> with TickerProviderStateM
       final pet = PetModel.initial(couple.code, name: name, species: _adoptSpecies);
       await ref.read(firestoreServiceProvider).createOrResetPet(pet);
       await ref.read(notificationServiceProvider).schedulePetCareReminder(name);
-      _triggerReaction('🎉', bubbleText: 'Oi papais! Eu sou $name! 💕');
+      _triggerReaction('🎉', bubbleText: 'Oi papais! Eu sou $name! 💕', mode: 'laughing');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -121,12 +170,13 @@ class _PetScreenState extends ConsumerState<PetScreen> with TickerProviderStateM
     required String actionText,
     required String emoji,
     required String bubbleText,
+    String mode = 'purring',
     double hungerDelta = 0,
     double happinessDelta = 0,
     double energyDelta = 0,
     double hygieneDelta = 0,
     int xpGain = 15,
-    int coinsGain = 5,
+    int coinsDelta = 5,
     bool? setSleeping,
   }) async {
     if (_busy) return;
@@ -134,7 +184,6 @@ class _PetScreenState extends ConsumerState<PetScreen> with TickerProviderStateM
     final couple = ref.read(coupleProvider).valueOrNull;
     if (user == null || couple == null) return;
 
-    // Se estiver dormindo e tentar alimentar/brincar/banho, acorda junto
     final wakingUp = pet.isSleeping && setSleeping == null;
 
     setState(() => _busy = true);
@@ -151,21 +200,27 @@ class _PetScreenState extends ConsumerState<PetScreen> with TickerProviderStateM
             energyDelta: energyDelta,
             hygieneDelta: hygieneDelta,
             xpGain: xpGain,
-            coinsGain: coinsGain,
+            coinsDelta: coinsDelta,
             setSleeping: wakingUp ? false : setSleeping,
           );
 
-      _triggerReaction(emoji, bubbleText: bubbleText);
+      _triggerReaction(emoji, bubbleText: bubbleText, mode: mode);
       await ref.read(notificationServiceProvider).schedulePetCareReminder(updated.name);
 
       if (updated.level > oldLevel && mounted) {
         HapticFeedback.heavyImpact();
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('🎉 ${updated.name} subiu para o Nível ${updated.level}! Confira novos acessórios 👑'),
+            content: Text('🎉 ${updated.name} subiu para o Nível ${updated.level}! Confira a Lojinha 🛍️'),
             backgroundColor: const Color(0xFFD97706),
             duration: const Duration(seconds: 4),
           ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.toString().replaceAll('Exception: ', ''))),
         );
       }
     } finally {
@@ -173,9 +228,83 @@ class _PetScreenState extends ConsumerState<PetScreen> with TickerProviderStateM
     }
   }
 
+  void _openFoodMenu(PetModel pet) {
+    showModalBottomSheet<void>(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(color: const Color(0xFFCBD5E1), borderRadius: BorderRadius.circular(2)),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Text('Cardápio de ${pet.name} 🍽️', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900)),
+                const Spacer(),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(color: const Color(0xFFFEF3C7), borderRadius: BorderRadius.circular(12)),
+                  child: Text('🪙 ${pet.coins}', style: const TextStyle(fontWeight: FontWeight.w800, color: Color(0xFF92400E))),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            for (final food in petFoodMenu)
+              Card(
+                margin: const EdgeInsets.only(bottom: 8),
+                child: ListTile(
+                  leading: Text(food.emoji, style: const TextStyle(fontSize: 28)),
+                  title: Text(food.name, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
+                  subtitle: Text(
+                    '+${food.hungerGain.round()}% Fome • +${food.happinessGain.round()}% Carinho • +${food.xpGain} XP',
+                    style: const TextStyle(fontSize: 11.5),
+                  ),
+                  trailing: FilledButton(
+                    onPressed: pet.coins >= food.cost
+                        ? () {
+                            Navigator.pop(ctx);
+                            _doAction(
+                              pet: pet,
+                              actionText: 'deu ${food.name.toLowerCase()}',
+                              emoji: food.emoji,
+                              bubbleText: food.reactionText,
+                              mode: 'eating',
+                              hungerDelta: food.hungerGain,
+                              happinessDelta: food.happinessGain,
+                              hygieneDelta: -4,
+                              xpGain: food.xpGain,
+                              coinsDelta: food.cost == 0 ? 5 : -food.cost,
+                            );
+                          }
+                        : null,
+                    style: FilledButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                      textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
+                    ),
+                    child: Text(food.cost == 0 ? 'Grátis' : '🪙 ${food.cost}'),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Future<void> _playMiniGame(PetModel pet) async {
     if (pet.currentEnergy < 12) {
-      _triggerReaction('😴', bubbleText: 'Tô muito cansadinho... me põe pra dormir primeiro! 💤');
+      _triggerReaction('😴', bubbleText: 'Tô muito cansadinho... me põe pra dormir primeiro! 💤', mode: 'idle');
       return;
     }
     final score = await showDialog<int>(
@@ -189,19 +318,20 @@ class _PetScreenState extends ConsumerState<PetScreen> with TickerProviderStateM
       actionText: 'jogou com ${pet.name} ($score pts)',
       emoji: '🎮',
       bubbleText: 'Amei brincar! Fizemos $score pontos! 🏆',
+      mode: 'laughing',
       happinessDelta: 26,
       energyDelta: -14,
       hygieneDelta: -8,
       xpGain: 15 + score,
-      coinsGain: 5 + (score ~/ 2),
+      coinsDelta: 5 + (score ~/ 2),
       setSleeping: false,
     );
   }
 
-  void _openCustomizeSheet(PetModel pet) {
+  /// Lojinha estilo Finch: Quartinhos, Acessórios (por nível ou moedas) e Personalização!
+  void _openShopSheet(PetModel pet) {
     final nameCtrl = TextEditingController(text: pet.name);
     var selectedSpecies = pet.species;
-    var selectedAccessory = pet.accessory;
 
     showModalBottomSheet<void>(
       context: context,
@@ -209,112 +339,228 @@ class _PetScreenState extends ConsumerState<PetScreen> with TickerProviderStateM
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setModalState) {
-          return Padding(
-            padding: EdgeInsets.fromLTRB(20, 20, 20, MediaQuery.of(ctx).viewInsets.bottom + 24),
-            child: SingleChildScrollView(
+      builder: (ctx) => Consumer(
+        builder: (ctx, modalRef, _) {
+          final livePet = modalRef.watch(petProvider).valueOrNull ?? pet;
+          return DefaultTabController(
+            length: 3,
+            child: SizedBox(
+              height: MediaQuery.of(ctx).size.height * 0.78,
               child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Center(
-                    child: Container(
-                      width: 40,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFCBD5E1),
-                        borderRadius: BorderRadius.circular(2),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  const Text(
-                    'Personalizar Bichinho 🐾✨',
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 16),
-
-                  // Preview ao vivo
-                  SizedBox(
-                    height: 130,
-                    child: CustomPaint(
-                      painter: PetAvatarPainter(
-                        species: selectedSpecies,
-                        accessory: selectedAccessory,
-                        moodKey: 'feliz',
-                        isBlinking: false,
-                        breathValue: 0.25,
-                      ),
-                    ),
-                  ),
                   const SizedBox(height: 12),
-
-                  TextField(
-                    controller: nameCtrl,
-                    decoration: const InputDecoration(
-                      labelText: 'Nome do bichinho',
-                      prefixIcon: Icon(Icons.pets),
+                  Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(color: const Color(0xFFCBD5E1), borderRadius: BorderRadius.circular(2)),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
+                    child: Row(
+                      children: [
+                        const Text('Lojinha do Pet 🛍️', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
+                        const Spacer(),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFEF3C7),
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: const Color(0xFFFDE68A)),
+                          ),
+                          child: Text(
+                            '🪙 ${livePet.coins} • Nv.${livePet.level}',
+                            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5, color: Color(0xFF92400E)),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  const SizedBox(height: 16),
-
-                  const Text('Espécie', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: PetSpecies.values.map((s) {
-                      final active = s == selectedSpecies;
-                      return ChoiceChip(
-                        label: Text(PetModel.speciesLabel(s)),
-                        selected: active,
-                        selectedColor: const Color(0xFFFFE4E6),
-                        onSelected: (_) => setModalState(() => selectedSpecies = s),
-                      );
-                    }).toList(),
+                  const TabBar(
+                    labelColor: AppTheme.primaryColor,
+                    indicatorColor: AppTheme.primaryColor,
+                    tabs: [
+                      Tab(text: 'Acessórios 👑'),
+                      Tab(text: 'Quartos 🏠'),
+                      Tab(text: 'Perfil 🐾'),
+                    ],
                   ),
-                  const SizedBox(height: 16),
+                  Expanded(
+                    child: TabBarView(
+                      children: [
+                        // Aba 1: Acessórios
+                        ListView(
+                          padding: const EdgeInsets.all(16),
+                          children: PetAccessory.values.map((acc) {
+                            final owned = livePet.ownsAccessory(acc);
+                            final equipped = livePet.accessory == acc;
+                            final cost = PetModel.coinCostForAccessory(acc);
+                            final reqLv = PetModel.requiredLevelForAccessory(acc);
 
-                  Text(
-                    'Acessórios (seu nível atual: ${pet.level})',
-                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
-                  ),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: PetAccessory.values.map((acc) {
-                      final req = PetModel.requiredLevelForAccessory(acc);
-                      final unlocked = pet.level >= req;
-                      final active = acc == selectedAccessory;
-                      return ChoiceChip(
-                        label: Text(
-                          unlocked ? PetModel.accessoryLabel(acc) : '${PetModel.accessoryLabel(acc)} (Nv.$req 🔒)',
+                            return Card(
+                              child: ListTile(
+                                title: Text(
+                                  PetModel.accessoryLabel(acc),
+                                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+                                ),
+                                subtitle: Text(
+                                  owned
+                                      ? (equipped ? 'Equipado agora ✨' : 'Liberado! Toque para vestir')
+                                      : 'Compre por 🪙 $cost ou alcance o Nível $reqLv',
+                                  style: const TextStyle(fontSize: 12),
+                                ),
+                                trailing: equipped
+                                    ? const Icon(Icons.check_circle, color: Color(0xFF10B981))
+                                    : FilledButton(
+                                        onPressed: (owned || livePet.coins >= cost)
+                                            ? () async {
+                                                try {
+                                                  await ref.read(firestoreServiceProvider).buyOrEquipAccessory(
+                                                        coupleId: livePet.coupleId,
+                                                        accessory: acc,
+                                                      );
+                                                } catch (e) {
+                                                  if (ctx.mounted) {
+                                                    ScaffoldMessenger.of(ctx).showSnackBar(
+                                                      SnackBar(content: Text(e.toString().replaceAll('Exception: ', ''))),
+                                                    );
+                                                  }
+                                                }
+                                              }
+                                            : null,
+                                        style: FilledButton.styleFrom(
+                                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                                          textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
+                                        ),
+                                        child: Text(owned ? 'Vestir' : '🪙 $cost'),
+                                      ),
+                              ),
+                            );
+                          }).toList(),
                         ),
-                        selected: active,
-                        selectedColor: const Color(0xFFFEF3C7),
-                        onSelected: unlocked
-                            ? (_) => setModalState(() => selectedAccessory = acc)
-                            : null,
-                      );
-                    }).toList(),
-                  ),
-                  const SizedBox(height: 20),
 
-                  FilledButton.icon(
-                    onPressed: () async {
-                      await ref.read(firestoreServiceProvider).customizePet(
-                            coupleId: pet.coupleId,
-                            name: nameCtrl.text,
-                            species: selectedSpecies,
-                            accessory: selectedAccessory,
-                          );
-                      if (ctx.mounted) Navigator.pop(ctx);
-                    },
-                    icon: const Icon(Icons.check),
-                    label: const Text('Salvar Visual'),
+                        // Aba 2: Quartinhos (Finch)
+                        ListView(
+                          padding: const EdgeInsets.all(16),
+                          children: PetRoomTheme.values.map((room) {
+                            final owned = livePet.ownsRoom(room);
+                            final equipped = livePet.roomTheme == room;
+                            final cost = PetModel.coinCostForRoom(room);
+
+                            return Card(
+                              child: ListTile(
+                                leading: ClipRRect(
+                                  borderRadius: BorderRadius.circular(10),
+                                  child: SizedBox(
+                                    width: 52,
+                                    height: 44,
+                                    child: CustomPaint(
+                                      painter: PetRoomPainter(
+                                        roomTheme: room,
+                                        isSleeping: false,
+                                        animValue: 0.2,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                title: Text(
+                                  PetModel.roomLabel(room),
+                                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+                                ),
+                                subtitle: Text(
+                                  owned
+                                      ? (equipped ? 'Cenário atual ✨' : 'Desbloqueado! Toque para usar')
+                                      : 'Desbloqueie com 🪙 $cost moedinhas',
+                                  style: const TextStyle(fontSize: 12),
+                                ),
+                                trailing: equipped
+                                    ? const Icon(Icons.check_circle, color: Color(0xFF10B981))
+                                    : FilledButton(
+                                        onPressed: (owned || livePet.coins >= cost)
+                                            ? () async {
+                                                try {
+                                                  await ref.read(firestoreServiceProvider).buyOrEquipRoom(
+                                                        coupleId: livePet.coupleId,
+                                                        room: room,
+                                                      );
+                                                } catch (e) {
+                                                  if (ctx.mounted) {
+                                                    ScaffoldMessenger.of(ctx).showSnackBar(
+                                                      SnackBar(content: Text(e.toString().replaceAll('Exception: ', ''))),
+                                                    );
+                                                  }
+                                                }
+                                              }
+                                            : null,
+                                        style: FilledButton.styleFrom(
+                                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                                          textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
+                                        ),
+                                        child: Text(owned ? 'Usar' : '🪙 $cost'),
+                                      ),
+                              ),
+                            );
+                          }).toList(),
+                        ),
+
+                        // Aba 3: Nome & Espécie
+                        StatefulBuilder(
+                          builder: (ctx, setTabState) => ListView(
+                            padding: const EdgeInsets.all(20),
+                            children: [
+                              SizedBox(
+                                height: 150,
+                                child: CustomPaint(
+                                  painter: PetAvatarPainter(
+                                    species: selectedSpecies,
+                                    accessory: livePet.accessory,
+                                    moodKey: 'feliz',
+                                    isBlinking: false,
+                                    breathValue: 0.25,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 12),
+                              TextField(
+                                controller: nameCtrl,
+                                decoration: const InputDecoration(
+                                  labelText: 'Nome do bichinho',
+                                  prefixIcon: Icon(Icons.pets),
+                                ),
+                              ),
+                              const SizedBox(height: 14),
+                              const Text('Trocar bichinho', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+                              const SizedBox(height: 8),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 8,
+                                children: PetSpecies.values.map((s) {
+                                  return ChoiceChip(
+                                    label: Text(PetModel.speciesLabel(s)),
+                                    selected: s == selectedSpecies,
+                                    selectedColor: const Color(0xFFFFE4E6),
+                                    onSelected: (_) => setTabState(() => selectedSpecies = s),
+                                  );
+                                }).toList(),
+                              ),
+                              const SizedBox(height: 20),
+                              FilledButton.icon(
+                                onPressed: () async {
+                                  await ref.read(firestoreServiceProvider).customizePet(
+                                        coupleId: livePet.coupleId,
+                                        name: nameCtrl.text,
+                                        species: selectedSpecies,
+                                        accessory: livePet.accessory,
+                                      );
+                                  if (ctx.mounted) Navigator.pop(ctx);
+                                },
+                                icon: const Icon(Icons.check),
+                                label: const Text('Salvar Nome e Espécie'),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               ),
@@ -329,33 +575,19 @@ class _PetScreenState extends ConsumerState<PetScreen> with TickerProviderStateM
   Widget build(BuildContext context) {
     final petAsync = ref.watch(petProvider);
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Tamagotchi do Casal'),
-        actions: [
-          if (petAsync.valueOrNull != null)
-            IconButton(
-              icon: const Icon(Icons.auto_awesome_outlined, color: AppTheme.primaryColor),
-              tooltip: 'Personalizar e Acessórios',
-              onPressed: () => _openCustomizeSheet(petAsync.valueOrNull!),
-            ),
-        ],
-      ),
-      body: petAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('Erro: $e')),
-        data: (pet) => pet == null ? _buildAdoptionView() : _buildTamagotchiView(pet),
-      ),
+    return petAsync.when(
+      loading: () => const Center(child: CircularProgressIndicator()),
+      error: (e, _) => Center(child: Text('Erro: $e')),
+      data: (pet) => pet == null ? _buildAdoptionView() : _buildTamagotchiView(pet),
     );
   }
 
-  /// Tela fofa de adoção na 1ª vez
   Widget _buildAdoptionView() {
     return ListView(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(16),
       children: [
         Container(
-          padding: const EdgeInsets.all(24),
+          padding: const EdgeInsets.all(22),
           decoration: BoxDecoration(
             gradient: const LinearGradient(
               begin: Alignment.topLeft,
@@ -369,21 +601,21 @@ class _PetScreenState extends ConsumerState<PetScreen> with TickerProviderStateM
             children: [
               const Text(
                 'Adotem o Bichinho de Vocês! 🥚💕',
-                style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: Color(0xFF9F1239)),
+                style: TextStyle(fontSize: 19, fontWeight: FontWeight.w900, color: Color(0xFF9F1239)),
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 6),
               const Text(
-                'Vocês dois cuidam juntos em tempo real: alimentem, façam carinho, dêem banho e brinquem para fazê-lo evoluir!',
+                'Faça cafuné na cabeça, cócegas na barriguinha, alimentem e decorem o quartinho dele juntos!',
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 13, color: Color(0xFF64748B), height: 1.4),
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 16),
               AnimatedBuilder(
                 animation: _breathController,
                 builder: (_, __) => SizedBox(
-                  height: 170,
-                  width: 170,
+                  height: 190,
+                  width: 190,
                   child: CustomPaint(
                     painter: PetAvatarPainter(
                       species: _adoptSpecies,
@@ -395,31 +627,30 @@ class _PetScreenState extends ConsumerState<PetScreen> with TickerProviderStateM
                   ),
                 ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 12),
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
                 alignment: WrapAlignment.center,
                 children: PetSpecies.values.map((s) {
-                  final active = s == _adoptSpecies;
                   return ChoiceChip(
                     label: Text(PetModel.speciesLabel(s)),
-                    selected: active,
+                    selected: s == _adoptSpecies,
                     selectedColor: const Color(0xFFFFE4E6),
                     onSelected: (_) => setState(() => _adoptSpecies = s),
                   );
                 }).toList(),
               ),
-              const SizedBox(height: 18),
+              const SizedBox(height: 16),
               TextField(
                 controller: _adoptNameController,
                 decoration: const InputDecoration(
                   labelText: 'Nome do bichinho do casal',
-                  hintText: 'Ex.: Mochi, Pipoca, Bolinha...',
+                  hintText: 'Ex.: Mochi, Tom, Pipoca...',
                   prefixIcon: Icon(Icons.favorite, color: AppTheme.primaryColor),
                 ),
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 18),
               SizedBox(
                 width: double.infinity,
                 child: FilledButton.icon(
@@ -441,63 +672,51 @@ class _PetScreenState extends ConsumerState<PetScreen> with TickerProviderStateM
     );
   }
 
-  /// Tela principal estilo Tamagotchi
   Widget _buildTamagotchiView(PetModel pet) {
     final isNight = pet.isSleeping;
     final bubbleText = _customBubbleText ?? pet.moodMessage;
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 32),
+      padding: const EdgeInsets.fromLTRB(14, 8, 14, 28),
       children: [
-        // Carcaça do Tamagotchi
+        // Carcaça do Tamagotchi v2
         Container(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
             gradient: const LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
               colors: [Color(0xFFFFE4E6), Color(0xFFFCE7F3), Color(0xFFFFF1F2)],
             ),
-            borderRadius: BorderRadius.circular(32),
-            border: Border.all(color: const Color(0xFFFDA4AF), width: 2.5),
+            borderRadius: BorderRadius.circular(30),
+            border: Border.all(color: const Color(0xFFFDA4AF), width: 2.2),
             boxShadow: [
               BoxShadow(
-                color: AppTheme.primaryColor.withOpacity(0.12),
-                blurRadius: 20,
-                offset: const Offset(0, 8),
+                color: AppTheme.primaryColor.withOpacity(0.1),
+                blurRadius: 18,
+                offset: const Offset(0, 6),
               ),
             ],
           ),
           child: Column(
             children: [
-              // Cabeçalho do Tamagotchi (Nome, Nível, Moedas)
+              // Topo: Nome + Nível + Moedas + Lojinha
               Row(
                 children: [
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(14),
-                    ),
+                    padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+                    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14)),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Text(
                           pet.name,
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w900,
-                            fontSize: 15,
-                            color: Color(0xFF9F1239),
-                          ),
+                          style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14.5, color: Color(0xFF9F1239)),
                         ),
                         const SizedBox(width: 6),
                         Text(
-                          '• Nv.${pet.level}',
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w800,
-                            fontSize: 12,
-                            color: Color(0xFFD97706),
-                          ),
+                          'Nv.${pet.level}',
+                          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12, color: Color(0xFFD97706)),
                         ),
                       ],
                     ),
@@ -506,102 +725,93 @@ class _PetScreenState extends ConsumerState<PetScreen> with TickerProviderStateM
                   Expanded(
                     child: Text(
                       pet.stageName,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: Color(0xFFBE123C),
-                      ),
+                      style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFFBE123C)),
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFFEF3C7),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: const Color(0xFFFDE68A)),
-                    ),
-                    child: Text(
-                      '🪙 ${pet.coins}',
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 12,
-                        color: Color(0xFF92400E),
+                  GestureDetector(
+                    onTap: () => _openShopSheet(pet),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFEF3C7),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: const Color(0xFFFDE68A)),
+                      ),
+                      child: Text(
+                        '🪙 ${pet.coins}  🛍️',
+                        style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12, color: Color(0xFF92400E)),
                       ),
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 8),
 
               // Barra de XP
               ClipRRect(
                 borderRadius: BorderRadius.circular(8),
                 child: LinearProgressIndicator(
                   value: pet.levelProgress,
-                  minHeight: 7,
+                  minHeight: 6,
                   backgroundColor: Colors.white.withOpacity(0.75),
                   color: const Color(0xFFF59E0B),
                 ),
               ),
               const SizedBox(height: 4),
-              Align(
-                alignment: Alignment.centerRight,
-                child: Text(
-                  'Faltam ${pet.xpToNextLevel} XP para o Nível ${pet.level + 1}',
-                  style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: Color(0xFF9F1239)),
-                ),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text(
+                    'Dica: toque na cabeça, barriga ou esfregue! 🐾',
+                    style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: Color(0xFF9F1239)),
+                  ),
+                  Text(
+                    '${pet.xpToNextLevel} XP p/ Nv.${pet.level + 1}',
+                    style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: Color(0xFF9F1239)),
+                  ),
+                ],
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 8),
 
-              // VISOR DO TAMAGOTCHI (interativo!)
-              GestureDetector(
-                onTap: () {
-                  final quote = _loveQuotes[Random().nextInt(_loveQuotes.length)];
-                  _triggerReaction('💖', bubbleText: quote);
-                },
+              // VISOR INTERATIVO COM QUARTINHO FINCH + PET ESTILO TOM CAT FOFO!
+              ClipRRect(
+                borderRadius: BorderRadius.circular(24),
                 child: Container(
-                  height: 230,
+                  height: 268,
                   width: double.infinity,
                   decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: isNight
-                          ? const [Color(0xFF1E1B4B), Color(0xFF312E81), Color(0xFF4338CA)]
-                          : const [Color(0xFFE0F2FE), Color(0xFFFFF5F6), Color(0xFFDCFCE7)],
-                    ),
                     borderRadius: BorderRadius.circular(24),
                     border: Border.all(color: Colors.white, width: 3),
                   ),
                   child: Stack(
                     alignment: Alignment.center,
                     children: [
-                      // Elementos de cenário (sol/nuvens ou lua/estrelas)
-                      Positioned(
-                        top: 12,
-                        left: 16,
-                        child: Text(isNight ? '🌙 ✨' : '☀️ ☁️', style: const TextStyle(fontSize: 20)),
-                      ),
-                      Positioned(
-                        top: 14,
-                        right: 16,
-                        child: Text(isNight ? '⭐' : '☁️', style: const TextStyle(fontSize: 18)),
+                      // Cenário do quartinho desenhado ao vivo
+                      Positioned.fill(
+                        child: AnimatedBuilder(
+                          animation: _breathController,
+                          builder: (_, __) => CustomPaint(
+                            painter: PetRoomPainter(
+                              roomTheme: pet.roomTheme,
+                              isSleeping: isNight,
+                              animValue: _breathController.value,
+                            ),
+                          ),
+                        ),
                       ),
 
                       // Balão de fala do bichinho
                       Positioned(
                         top: 10,
-                        left: 52,
-                        right: 52,
+                        left: 18,
+                        right: 18,
                         child: Container(
                           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                           decoration: BoxDecoration(
-                            color: Colors.white.withOpacity(0.92),
+                            color: Colors.white.withOpacity(0.93),
                             borderRadius: BorderRadius.circular(14),
-                            boxShadow: [
-                              BoxShadow(color: Colors.black.withOpacity(0.06), blurRadius: 6),
-                            ],
+                            boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.08), blurRadius: 6)],
                           ),
                           child: Text(
                             bubbleText,
@@ -611,44 +821,48 @@ class _PetScreenState extends ConsumerState<PetScreen> with TickerProviderStateM
                             style: const TextStyle(
                               fontSize: 11.5,
                               fontWeight: FontWeight.w700,
-                              color: Color(0xFF334155),
+                              color: Color(0xFF1E293B),
                             ),
                           ),
                         ),
                       ),
 
-                      // Personagem animado
+                      // Personagem interativo estilo Talking Tom (cabeça, barriga, patinhas e carinho arrastando!)
                       Positioned(
-                        bottom: 12,
-                        child: AnimatedBuilder(
-                          animation: Listenable.merge([_breathController, _bounceController]),
-                          builder: (_, __) {
-                            final jump = sin(_bounceController.value * pi) * -22;
-                            return Transform.translate(
-                              offset: Offset(0, jump),
-                              child: SizedBox(
-                                width: 175,
-                                height: 155,
-                                child: CustomPaint(
-                                  painter: PetAvatarPainter(
-                                    species: pet.species,
-                                    accessory: pet.accessory,
-                                    moodKey: pet.moodKey,
-                                    isBlinking: _isBlinking,
-                                    breathValue: _breathController.value,
+                        bottom: 4,
+                        child: GestureDetector(
+                          onTapUp: (d) => _handlePetTap(d, 210, pet),
+                          onPanUpdate: (_) => _handlePetRub(pet),
+                          child: AnimatedBuilder(
+                            animation: Listenable.merge([_breathController, _bounceController]),
+                            builder: (_, __) {
+                              final jump = sin(_bounceController.value * pi) * -22;
+                              return Transform.translate(
+                                offset: Offset(0, jump),
+                                child: SizedBox(
+                                  width: 215,
+                                  height: 210,
+                                  child: CustomPaint(
+                                    painter: PetAvatarPainter(
+                                      species: pet.species,
+                                      accessory: pet.accessory,
+                                      moodKey: pet.moodKey,
+                                      isBlinking: _isBlinking,
+                                      breathValue: _breathController.value,
+                                      interactionMode: _interactionMode,
+                                    ),
                                   ),
                                 ),
-                              ),
-                            );
-                          },
+                              );
+                            },
+                          ),
                         ),
                       ),
 
-                      // Zzz animado se dormindo
                       if (isNight)
                         Positioned(
-                          right: 48,
-                          top: 72,
+                          right: 44,
+                          top: 76,
                           child: AnimatedBuilder(
                             animation: _breathController,
                             builder: (_, __) => Transform.translate(
@@ -658,117 +872,79 @@ class _PetScreenState extends ConsumerState<PetScreen> with TickerProviderStateM
                                 style: TextStyle(
                                   color: Color(0xFFFDE68A),
                                   fontWeight: FontWeight.w900,
-                                  fontSize: 20,
+                                  fontSize: 22,
                                 ),
                               ),
                             ),
                           ),
                         ),
 
-                      // Emoji de reação subindo
                       if (_floatingEmoji != null)
                         Positioned(
-                          top: 64,
+                          top: 66,
                           child: TweenAnimationBuilder<double>(
-                            key: ValueKey(_floatingEmoji),
+                            key: ValueKey('$_floatingEmoji-${DateTime.now().millisecond}'),
                             tween: Tween(begin: 0, end: 1),
-                            duration: const Duration(milliseconds: 900),
+                            duration: const Duration(milliseconds: 950),
                             builder: (_, t, child) => Transform.translate(
                               offset: Offset(0, -t * 36),
                               child: Opacity(opacity: (1 - t).clamp(0.0, 1.0), child: child),
                             ),
-                            child: Text(_floatingEmoji!, style: const TextStyle(fontSize: 38)),
+                            child: Text(_floatingEmoji!, style: const TextStyle(fontSize: 40)),
                           ),
                         ),
                     ],
                   ),
                 ),
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 12),
 
               // 4 Barrinhas de Status
               Row(
                 children: [
-                  Expanded(
-                    child: _StatBar(
-                      label: 'Fome',
-                      emoji: '🍓',
-                      value: pet.currentHunger,
-                      color: const Color(0xFFEF4444),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: _StatBar(
-                      label: 'Carinho',
-                      emoji: '💖',
-                      value: pet.currentHappiness,
-                      color: const Color(0xFFEC4899),
-                    ),
-                  ),
+                  Expanded(child: _StatBar(label: 'Fome', emoji: '🍓', value: pet.currentHunger, color: const Color(0xFFEF4444))),
+                  const SizedBox(width: 8),
+                  Expanded(child: _StatBar(label: 'Carinho', emoji: '💖', value: pet.currentHappiness, color: const Color(0xFFEC4899))),
                 ],
               ),
               const SizedBox(height: 8),
               Row(
                 children: [
-                  Expanded(
-                    child: _StatBar(
-                      label: 'Energia',
-                      emoji: '⚡',
-                      value: pet.currentEnergy,
-                      color: const Color(0xFFF59E0B),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: _StatBar(
-                      label: 'Higiene',
-                      emoji: '🫧',
-                      value: pet.currentHygiene,
-                      color: const Color(0xFF06B6D4),
-                    ),
-                  ),
+                  Expanded(child: _StatBar(label: 'Energia', emoji: '⚡', value: pet.currentEnergy, color: const Color(0xFFF59E0B))),
+                  const SizedBox(width: 8),
+                  Expanded(child: _StatBar(label: 'Higiene', emoji: '🫧', value: pet.currentHygiene, color: const Color(0xFF06B6D4))),
                 ],
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 14),
 
-              // Botões de Cuidar (Estilo Tamagotchi)
+              // 6 Botões de Ação
               Row(
                 children: [
                   Expanded(
                     child: _PetActionButton(
-                      emoji: '🍓',
+                      emoji: '🍽️',
                       label: 'Comer',
                       color: const Color(0xFFEF4444),
                       disabled: _busy,
-                      onTap: () => _doAction(
-                        pet: pet,
-                        actionText: 'deu comidinha deliciosa',
-                        emoji: '🍓',
-                        bubbleText: 'Nham nham! Que delícia! 😋',
-                        hungerDelta: 32,
-                        happinessDelta: 6,
-                        hygieneDelta: -4,
-                        xpGain: 15,
-                        coinsGain: 5,
-                      ),
+                      onTap: () => _openFoodMenu(pet),
                     ),
                   ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: _PetActionButton(
                       emoji: '🤗',
-                      label: 'Carinho',
+                      label: 'Cafuné',
                       color: const Color(0xFFE11D48),
                       disabled: _busy,
                       onTap: () => _doAction(
                         pet: pet,
-                        actionText: 'fez muito carinho',
+                        actionText: 'fez muito cafuné',
                         emoji: '💖',
-                        bubbleText: 'Aiii que gostoso! Amo vocês! 🥰',
+                        bubbleText: 'Mrrr... amo quando vocês me mimam! 🥰',
+                        mode: 'purring',
                         happinessDelta: 28,
                         xpGain: 15,
-                        coinsGain: 5,
+                        coinsDelta: 5,
                       ),
                     ),
                   ),
@@ -797,12 +973,13 @@ class _PetScreenState extends ConsumerState<PetScreen> with TickerProviderStateM
                         pet: pet,
                         actionText: 'deu um banho cheiroso',
                         emoji: '🫧',
-                        bubbleText: 'Tô cheirosinho e limpinho! ✨',
-                        hygieneDelta: 40,
-                        happinessDelta: 8,
+                        bubbleText: 'Cheirosinho e brilhando! ✨',
+                        mode: 'laughing',
+                        hygieneDelta: 42,
+                        happinessDelta: 10,
                         energyDelta: -4,
                         xpGain: 15,
-                        coinsGain: 5,
+                        coinsDelta: 5,
                       ),
                     ),
                   ),
@@ -817,12 +994,11 @@ class _PetScreenState extends ConsumerState<PetScreen> with TickerProviderStateM
                         pet: pet,
                         actionText: pet.isSleeping ? 'acordou ${pet.name}' : 'colocou ${pet.name} para dormir',
                         emoji: pet.isSleeping ? '☀️' : '💤',
-                        bubbleText: pet.isSleeping
-                            ? 'Bom diaaa! Pronto para brincar! ☀️'
-                            : 'Boa noite... Zzz 💕',
+                        bubbleText: pet.isSleeping ? 'Bom diaaa! Pronto pra brincar! ☀️' : 'Boa noite... Zzz 💕',
+                        mode: pet.isSleeping ? 'laughing' : 'idle',
                         energyDelta: pet.isSleeping ? 5 : 10,
                         xpGain: 10,
-                        coinsGain: 3,
+                        coinsDelta: 3,
                         setSleeping: !pet.isSleeping,
                       ),
                     ),
@@ -830,11 +1006,11 @@ class _PetScreenState extends ConsumerState<PetScreen> with TickerProviderStateM
                   const SizedBox(width: 8),
                   Expanded(
                     child: _PetActionButton(
-                      emoji: '👑',
-                      label: 'Visual',
+                      emoji: '🛍️',
+                      label: 'Lojinha',
                       color: const Color(0xFFD97706),
                       disabled: _busy,
-                      onTap: () => _openCustomizeSheet(pet),
+                      onTap: () => _openShopSheet(pet),
                     ),
                   ),
                 ],
@@ -843,23 +1019,22 @@ class _PetScreenState extends ConsumerState<PetScreen> with TickerProviderStateM
           ),
         ),
 
-        const SizedBox(height: 18),
+        const SizedBox(height: 16),
 
-        // Diário de cuidados do casal
         const Padding(
           padding: EdgeInsets.symmetric(horizontal: 4),
           child: Text(
             'Diário de Cuidados do Casal 📖',
-            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: Color(0xFF1E293B)),
+            style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: Color(0xFF1E293B)),
           ),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 6),
         if (pet.history.isEmpty)
           const Card(
             child: Padding(
-              padding: EdgeInsets.all(16),
+              padding: EdgeInsets.all(14),
               child: Text(
-                'Nenhuma interação registrada ainda. Toque nos botões acima para cuidar do bichinho!',
+                'Nenhuma interação registrada ainda. Toque no bichinho ou nos botões acima!',
                 style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
               ),
             ),
@@ -875,11 +1050,8 @@ class _PetScreenState extends ConsumerState<PetScreen> with TickerProviderStateM
                 final h = pet.history[i];
                 return ListTile(
                   dense: true,
-                  leading: Text(h.emoji, style: const TextStyle(fontSize: 22)),
-                  title: Text(
-                    '${h.byName} ${h.action}',
-                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-                  ),
+                  leading: Text(h.emoji, style: const TextStyle(fontSize: 20)),
+                  title: Text('${h.byName} ${h.action}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
                   trailing: Text(
                     DateFormat('dd/MM HH:mm').format(h.timestamp),
                     style: const TextStyle(fontSize: 11, color: Color(0xFF94A3B8)),
@@ -894,12 +1066,7 @@ class _PetScreenState extends ConsumerState<PetScreen> with TickerProviderStateM
 }
 
 class _StatBar extends StatelessWidget {
-  const _StatBar({
-    required this.label,
-    required this.emoji,
-    required this.value,
-    required this.color,
-  });
+  const _StatBar({required this.label, required this.emoji, required this.value, required this.color});
 
   final String label;
   final String emoji;
@@ -912,14 +1079,11 @@ class _StatBar extends StatelessWidget {
     final isLow = pct < 35;
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.88),
+        color: Colors.white.withOpacity(0.9),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: isLow ? const Color(0xFFEF4444) : Colors.white,
-          width: isLow ? 1.5 : 1,
-        ),
+        border: Border.all(color: isLow ? const Color(0xFFEF4444) : Colors.white, width: isLow ? 1.5 : 1),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -928,22 +1092,15 @@ class _StatBar extends StatelessWidget {
             children: [
               Text(emoji, style: const TextStyle(fontSize: 13)),
               const SizedBox(width: 4),
-              Text(
-                label,
-                style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF334155)),
-              ),
+              Text(label, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF334155))),
               const Spacer(),
               Text(
                 '$pct%',
-                style: TextStyle(
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w800,
-                  color: isLow ? const Color(0xFFDC2626) : color,
-                ),
+                style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: isLow ? const Color(0xFFDC2626) : color),
               ),
             ],
           ),
-          const SizedBox(height: 5),
+          const SizedBox(height: 4),
           ClipRRect(
             borderRadius: BorderRadius.circular(6),
             child: LinearProgressIndicator(
@@ -983,7 +1140,7 @@ class _PetActionButton extends StatelessWidget {
         borderRadius: BorderRadius.circular(16),
         onTap: disabled ? null : onTap,
         child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 10),
+          padding: const EdgeInsets.symmetric(vertical: 9),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(16),
             border: Border.all(color: color.withOpacity(0.28), width: 1.5),
@@ -991,16 +1148,9 @@ class _PetActionButton extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(emoji, style: const TextStyle(fontSize: 22)),
-              const SizedBox(height: 3),
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w800,
-                  color: color,
-                ),
-              ),
+              Text(emoji, style: const TextStyle(fontSize: 21)),
+              const SizedBox(height: 2),
+              Text(label, style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: color)),
             ],
           ),
         ),

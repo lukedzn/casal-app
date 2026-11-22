@@ -22,6 +22,7 @@ class MatchVoteScreen extends ConsumerStatefulWidget {
 class _MatchVoteScreenState extends ConsumerState<MatchVoteScreen> {
   late final Stream<MatchModel?> _stream;
   bool _busy = false;
+  double _dragX = 0;
 
   @override
   void initState() {
@@ -30,7 +31,12 @@ class _MatchVoteScreenState extends ConsumerState<MatchVoteScreen> {
   }
 
   Future<void> _vote(int index, bool value) async {
-    setState(() => _busy = true);
+    if (_busy) return;
+    HapticFeedback.lightImpact();
+    setState(() {
+      _busy = true;
+      _dragX = 0;
+    });
     try {
       await ref.read(firestoreServiceProvider).vote(
             matchId: widget.matchId,
@@ -98,37 +104,91 @@ class _MatchVoteScreenState extends ConsumerState<MatchVoteScreen> {
                       ),
                       Expanded(
                         child: Center(
-                          child: Container(
-                            margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 24),
-                            padding: const EdgeInsets.all(28),
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(28),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: AppTheme.primaryColor.withOpacity(0.08),
-                                  blurRadius: 24,
-                                  offset: const Offset(0, 10),
-                                ),
-                              ],
-                              border: Border.all(color: const Color(0xFFFFE4E6), width: 1.5),
-                            ),
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                const Text('O que você acha de...', style: TextStyle(fontSize: 15, color: Color(0xFF94A3B8))),
-                                const SizedBox(height: 16),
-                                Text(
-                                  match.opcoes[idx].nome,
-                                  textAlign: TextAlign.center,
-                                  style: const TextStyle(
-                                    fontSize: 28,
-                                    fontWeight: FontWeight.w900,
-                                    color: Color(0xFF1E293B),
-                                    height: 1.3,
+                          child: GestureDetector(
+                            onHorizontalDragUpdate: _busy
+                                ? null
+                                : (d) => setState(() => _dragX = (_dragX + d.delta.dx).clamp(-160.0, 160.0)),
+                            onHorizontalDragEnd: _busy
+                                ? null
+                                : (_) {
+                                    if (_dragX > 75) {
+                                      _vote(idx, true);
+                                    } else if (_dragX < -75) {
+                                      _vote(idx, false);
+                                    } else {
+                                      setState(() => _dragX = 0);
+                                    }
+                                  },
+                            child: AnimatedContainer(
+                              duration: Duration(milliseconds: _dragX == 0 ? 220 : 0),
+                              transform: Matrix4.identity()
+                                ..translate(_dragX, 0.0)
+                                ..rotateZ(_dragX / 900.0),
+                              transformAlignment: Alignment.center,
+                              margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 24),
+                              padding: const EdgeInsets.all(28),
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(28),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: (_dragX > 20
+                                            ? const Color(0xFF10B981)
+                                            : _dragX < -20
+                                                ? const Color(0xFFEF4444)
+                                                : AppTheme.primaryColor)
+                                        .withOpacity(0.14),
+                                    blurRadius: 24,
+                                    offset: const Offset(0, 10),
                                   ),
+                                ],
+                                border: Border.all(
+                                  color: _dragX > 25
+                                      ? const Color(0xFF10B981)
+                                      : _dragX < -25
+                                          ? const Color(0xFFEF4444)
+                                          : const Color(0xFFFFE4E6),
+                                  width: _dragX.abs() > 25 ? 2.5 : 1.5,
                                 ),
-                              ],
+                              ),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (_dragX.abs() > 20)
+                                    Container(
+                                      margin: const EdgeInsets.only(bottom: 12),
+                                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+                                      decoration: BoxDecoration(
+                                        color: _dragX > 0 ? const Color(0xFFDCFCE7) : const Color(0xFFFEE2E2),
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                      child: Text(
+                                        _dragX > 0 ? 'QUERO! ❤️' : 'PASSO ❌',
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w900,
+                                          fontSize: 13,
+                                          color: _dragX > 0 ? const Color(0xFF15803D) : const Color(0xFFDC2626),
+                                        ),
+                                      ),
+                                    )
+                                  else
+                                    const Text(
+                                      'Arraste para os lados ou toque abaixo',
+                                      style: TextStyle(fontSize: 12.5, color: Color(0xFF94A3B8)),
+                                    ),
+                                  const SizedBox(height: 16),
+                                  Text(
+                                    match.opcoes[idx].nome,
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(
+                                      fontSize: 28,
+                                      fontWeight: FontWeight.w900,
+                                      color: Color(0xFF1E293B),
+                                      height: 1.3,
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
                         ),

@@ -10,6 +10,8 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../core/constants.dart';
 import '../models/capsule_model.dart';
+import '../models/couple_event_model.dart';
+import '../models/daily_question_model.dart';
 import '../models/match_model.dart';
 import '../models/pet_model.dart';
 import '../models/reminder_model.dart';
@@ -19,7 +21,7 @@ import 'firestore_service.dart';
 class NotificationService {
   static const String _channelId = 'casal_li_alerts_v1';
   static const String _channelName = 'CASAL L&I — Alertas do Casal';
-  static const String _channelDesc = 'Avisos de envelopes, Lembrei de Você, Tamagotchi e Match!';
+  static const String _channelDesc = 'Avisos de envelopes, humor, Lembrei de Você, Tamagotchi, Pergunta do Dia e Match!';
 
   static const int _dailyReminderId = 90001;
   static const int _petCareReminderId = 90002;
@@ -30,26 +32,32 @@ class NotificationService {
   bool _permissionGranted = false;
 
   String? _watchingCoupleId;
+  String? _watchingPartnerId;
   StreamSubscription<List<CapsuleModel>>? _capsulesSub;
   StreamSubscription<List<ReminderModel>>? _remindersSub;
   StreamSubscription<List<MatchModel>>? _matchesSub;
   StreamSubscription<PetModel?>? _petSub;
+  StreamSubscription<List<DailyQuestionModel>>? _questionsSub;
+  StreamSubscription<List<CoupleEventModel>>? _eventsSub;
+  StreamSubscription<UserModel?>? _partnerSub;
   StreamSubscription<RemoteMessage>? _fcmSub;
 
   final Set<String> _seenCapsuleIds = {};
   final Set<String> _seenReminderIds = {};
   final Set<String> _seenMatchIds = {};
   final Set<String> _seenConcludedMatches = {};
+  final Map<String, int> _seenQuestionCounts = {};
   DateTime? _lastSeenPetActionAt;
+  DateTime? _lastSeenPartnerMoodAt;
   bool _capsulesBootstrapped = false;
   bool _remindersBootstrapped = false;
   bool _matchesBootstrapped = false;
   bool _petBootstrapped = false;
+  bool _questionsBootstrapped = false;
+  bool _partnerBootstrapped = false;
 
   bool get isPermissionGranted => _permissionGranted;
 
-  /// Inicializa notificações locais (Android), solicita permissão nativa
-  /// e configura FCM (best-effort).
   Future<bool> init(String uid, FirestoreService fs) async {
     if (!_initialized) {
       tz.initializeTimeZones();
@@ -82,10 +90,8 @@ class NotificationService {
       _initialized = true;
     }
 
-    // Solicita permissão real de notificações no Android 13+
     final granted = await requestPermission();
 
-    // Configura lembrete diário caso o usuário tenha ativado (padrão: ativado na 1ª vez)
     try {
       final prefs = await SharedPreferences.getInstance();
       final dailyEnabled = prefs.getBool(_prefDailyEnabled) ?? true;
@@ -94,7 +100,6 @@ class NotificationService {
       }
     } catch (_) {}
 
-    // Configura Firebase Cloud Messaging (best-effort)
     try {
       final messaging = FirebaseMessaging.instance;
       await messaging.requestPermission(alert: true, badge: true, sound: true);
@@ -114,14 +119,11 @@ class NotificationService {
           body: body,
         );
       });
-    } catch (_) {
-      // FCM é opcional; notificações locais funcionam independentemente
-    }
+    } catch (_) {}
 
     return granted;
   }
 
-  /// Verifica se o sistema Android está com notificações habilitadas para o app.
   Future<bool> areNotificationsEnabled() async {
     try {
       final androidImpl = _plugin
@@ -134,7 +136,6 @@ class NotificationService {
     }
   }
 
-  /// Dispara o diálogo nativo do Android pedindo permissão de notificações (Android 13+).
   Future<bool> requestPermission() async {
     try {
       final androidImpl = _plugin
@@ -167,7 +168,6 @@ class NotificationService {
     );
   }
 
-  /// Exibe uma notificação real imediatamente na barra de notificações do Android.
   Future<void> showLocalNotification({
     required int id,
     required String title,
@@ -181,7 +181,6 @@ class NotificationService {
     }
   }
 
-  /// Agenda uma notificação local para uma data/hora futura (dispara mesmo com o app fechado).
   Future<void> scheduleNotification({
     required int id,
     required String title,
@@ -207,7 +206,6 @@ class NotificationService {
     }
   }
 
-  /// Agenda lembrete para o bichinho Tamagotchi (daqui a 6 horas).
   Future<void> schedulePetCareReminder(String petName) async {
     if (!_initialized) return;
     try {
@@ -221,7 +219,6 @@ class NotificationService {
     } catch (_) {}
   }
 
-  /// Ativa ou desativa o lembrete diário carinhoso às 20h.
   Future<void> scheduleDailyCareReminder({required bool enabled}) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_prefDailyEnabled, enabled);
@@ -241,11 +238,11 @@ class NotificationService {
       await _plugin.zonedSchedule(
         _dailyReminderId,
         'CASAL L&I 💕 Hora do carinho!',
-        'Já mandou um "Lembrei de Você" para o seu amor hoje? E o bichinho quer atenção 🐾',
+        'Já respondeu a Pergunta do Dia ou mandou um "Lembrei de Você" hoje? 🐾',
         tzDate,
         _buildDetails(
           bigText:
-              'Já mandou um "Lembrei de Você" para o seu amor hoje? E o bichinho de vocês está esperando carinho 🐾❤️',
+              'Já respondeu a Pergunta do Dia, atualizou seu humor ou cuidou do bichinho hoje? Seu amor vai adorar! 💕🐾',
         ),
         androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
         uiLocalNotificationDateInterpretation:
@@ -266,8 +263,40 @@ class NotificationService {
     }
   }
 
-  /// Monitora em tempo real os eventos do casal no Firestore e dispara notificações locais
-  /// sempre que o parceiro enviar envelope, "Lembrei de Você", cuidar do Pet ou dar Match!
+  /// Monitora humor do parceiro em tempo real
+  void watchPartnerMood({
+    required String? partnerId,
+    required FirestoreService fs,
+  }) {
+    if (partnerId == null || partnerId.isEmpty || _watchingPartnerId == partnerId) return;
+    _partnerSub?.cancel();
+    _watchingPartnerId = partnerId;
+    _partnerBootstrapped = false;
+
+    _partnerSub = fs.streamUserById(partnerId).listen((partner) {
+      if (partner == null) return;
+      final updatedAt = partner.moodUpdatedAt;
+      if (_partnerBootstrapped &&
+          updatedAt != null &&
+          partner.moodLabel != null &&
+          (_lastSeenPartnerMoodAt == null || updatedAt.isAfter(_lastSeenPartnerMoodAt!))) {
+        final notePart = (partner.moodNote != null && partner.moodNote!.isNotEmpty)
+            ? ' — "${partner.moodNote}"'
+            : '';
+        showLocalNotification(
+          id: 75000 + (updatedAt.millisecondsSinceEpoch % 5000),
+          title: '${partner.moodEmoji ?? "💕"} Como ${partner.nome} está hoje',
+          body: '${partner.moodLabel}$notePart',
+        );
+      }
+      if (updatedAt != null) {
+        _lastSeenPartnerMoodAt = updatedAt;
+      }
+      _partnerBootstrapped = true;
+    });
+  }
+
+  /// Monitora em tempo real todos os eventos do casal no Firestore.
   void startRealtimeWatchers({
     required String coupleId,
     required String currentUid,
@@ -277,10 +306,9 @@ class NotificationService {
     stopRealtimeWatchers();
     _watchingCoupleId = coupleId;
 
-    // 1. Envelopes recebidos (alerta instantâneo + agendamento para hora de abrir!)
+    // 1. Envelopes recebidos
     _capsulesSub = fs.streamReceivedCapsules(coupleId, currentUid).listen((list) {
       for (final c in list) {
-        // Agenda notificação para data de abertura futura
         if (c.desbloqueioData != null &&
             c.desbloqueioData!.isAfter(DateTime.now()) &&
             c.status == CapsuleStatus.bloqueado) {
@@ -362,7 +390,7 @@ class NotificationService {
           pet.lastActionByUid != currentUid &&
           (_lastSeenPetActionAt == null || actionAt.isAfter(_lastSeenPetActionAt!))) {
         showLocalNotification(
-          id: 70000 + (actionAt.millisecondsSinceEpoch % 10000),
+          id: 70000 + (actionAt.millisecondsSinceEpoch % 5000),
           title: '🐾 Novidade com ${pet.name}!',
           body: '${pet.lastActionByName ?? "Seu amor"} ${pet.lastActionText ?? "cuidou do bichinho"} 💖',
         );
@@ -372,6 +400,43 @@ class NotificationService {
       }
       _petBootstrapped = true;
     });
+
+    // 5. Pergunta do Dia (SumOne)
+    _questionsSub = fs.streamDailyQuestions(coupleId).listen((list) {
+      for (final q in list) {
+        final prevCount = _seenQuestionCounts[q.id] ?? 0;
+        if (_questionsBootstrapped && q.answers.length > prevCount) {
+          final partnerAnswered = q.answers.keys.any((k) => k != currentUid);
+          if (partnerAnswered) {
+            showLocalNotification(
+              id: 80000 + (q.id.hashCode.abs() % 5000),
+              title: q.bothAnswered ? '✨ Pergunta do Dia Revelada!' : '❓ Pergunta do Dia!',
+              body: q.bothAnswered
+                  ? 'Vocês dois responderam! Abre o app para ler e ver o bônus no Pet 💕'
+                  : 'Seu amor já respondeu a Pergunta do Dia! Responda para desbloquear 🔒',
+            );
+          }
+        }
+        _seenQuestionCounts[q.id] = q.answers.length;
+      }
+      _questionsBootstrapped = true;
+    });
+
+    // 6. Contagens regressivas de datas especiais (Between) — agenda notificação às 9h do dia!
+    _eventsSub = fs.streamEvents(coupleId).listen((list) {
+      for (final ev in list) {
+        final next = ev.nextOccurrence;
+        final alertAt = DateTime(next.year, next.month, next.day, 9, 0);
+        if (alertAt.isAfter(DateTime.now())) {
+          scheduleNotification(
+            id: 85000 + (ev.id.hashCode.abs() % 4000),
+            title: '${ev.emoji} Chegou o grande dia!',
+            body: 'Hoje é dia de "${ev.title}"! Aproveitem muito juntinhos ❤️',
+            scheduledDate: alertAt,
+          );
+        }
+      }
+    });
   }
 
   void stopRealtimeWatchers() {
@@ -379,24 +444,25 @@ class NotificationService {
     _remindersSub?.cancel();
     _matchesSub?.cancel();
     _petSub?.cancel();
+    _questionsSub?.cancel();
+    _eventsSub?.cancel();
     _watchingCoupleId = null;
     _capsulesBootstrapped = false;
     _remindersBootstrapped = false;
     _matchesBootstrapped = false;
     _petBootstrapped = false;
+    _questionsBootstrapped = false;
     _seenCapsuleIds.clear();
     _seenReminderIds.clear();
     _seenMatchIds.clear();
     _seenConcludedMatches.clear();
+    _seenQuestionCounts.clear();
   }
 
-  /// Atalho de compatibilidade para envio via WhatsApp
   Future<void> sendWhatsApp({required UserModel? to, required String text}) async {
     await notifyPartnerViaWhatsApp(to: to, message: text);
   }
 
-  /// Abre o WhatsApp oficial diretamente na conversa com o parceiro,
-  /// com a mensagem romântica pré-preenchida.
   static Future<bool> notifyPartnerViaWhatsApp({
     required UserModel? to,
     required String message,

@@ -4,7 +4,10 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../core/constants.dart';
 import '../models/capsule_model.dart';
+import '../models/couple_event_model.dart';
 import '../models/couple_model.dart';
+import '../models/couple_quiz_model.dart';
+import '../models/daily_question_model.dart';
 import '../models/match_model.dart';
 import '../models/pet_model.dart';
 import '../models/reminder_model.dart';
@@ -21,8 +24,13 @@ class FirestoreService {
   CollectionReference<Map<String, dynamic>> get _matches => _db.collection(Collections.matches);
   CollectionReference<Map<String, dynamic>> get _pets => _db.collection(Collections.pets);
   CollectionReference<Map<String, dynamic>> get _reminders => _db.collection(Collections.reminders);
+  CollectionReference<Map<String, dynamic>> get _dailyQuestions =>
+      _db.collection(Collections.dailyQuestions);
+  CollectionReference<Map<String, dynamic>> get _quizzes => _db.collection(Collections.coupleQuizzes);
+  CollectionReference<Map<String, dynamic>> get _events => _db.collection(Collections.coupleEvents);
+  CollectionReference<Map<String, dynamic>> get _bucket => _db.collection(Collections.bucketItems);
 
-  // ---------------- USERS ----------------
+  // ---------------- USERS & STATUS DO DIA ----------------
   Future<void> saveUser(UserModel user) =>
       _users.doc(user.id).set(user.toMap(), SetOptions(merge: true));
 
@@ -34,6 +42,21 @@ class FirestoreService {
       _users.doc(uid).set({
         'nome': nome,
         'whatsapp_phone': (whatsappPhone == null || whatsappPhone.trim().isEmpty) ? null : whatsappPhone.trim(),
+      }, SetOptions(merge: true));
+
+  Future<void> updateUserMood({
+    required String uid,
+    required String emoji,
+    required String label,
+    String? note,
+    required int energy,
+  }) =>
+      _users.doc(uid).set({
+        'mood_emoji': emoji,
+        'mood_label': label,
+        'mood_note': (note == null || note.trim().isEmpty) ? null : note.trim(),
+        'mood_energy': energy.clamp(1, 5),
+        'mood_updated_at': Timestamp.fromDate(DateTime.now()),
       }, SetOptions(merge: true));
 
   Future<void> updateFcmToken(String uid, String token) =>
@@ -56,7 +79,6 @@ class FirestoreService {
     return List.generate(6, (_) => chars[random.nextInt(chars.length)]).join();
   }
 
-  /// Cria um novo casal e vincula o usuário criador como partner1.
   Future<String> createCouple({
     required String uid,
     DateTime? anniversaryDate,
@@ -79,7 +101,6 @@ class FirestoreService {
     return code;
   }
 
-  /// Pareia o segundo parceiro através do código de casal informado.
   Future<void> joinCouple({
     required String uid,
     required String code,
@@ -93,9 +114,7 @@ class FirestoreService {
 
     final couple = CoupleModel.fromMap(doc.id, doc.data()!);
 
-    if (couple.partner1Id == uid) {
-      return;
-    }
+    if (couple.partner1Id == uid) return;
 
     if (couple.partner2Id != null && couple.partner2Id != uid) {
       throw Exception('Este casal já possui duas pessoas conectadas!');
@@ -125,7 +144,6 @@ class FirestoreService {
     return ref.id;
   }
 
-  /// Todos os envelopes do casal (para filtrar entre recebidos, enviados e favoritos)
   Stream<List<CapsuleModel>> streamCoupleCapsules(String coupleId) {
     if (coupleId.isEmpty) return Stream.value([]);
     return _capsules
@@ -138,7 +156,6 @@ class FirestoreService {
     });
   }
 
-  /// Envelopes recebidos por [uid] dentro do casal.
   Stream<List<CapsuleModel>> streamReceivedCapsules(String coupleId, String uid) {
     if (coupleId.isEmpty) return Stream.value([]);
     return _capsules
@@ -181,9 +198,6 @@ class FirestoreService {
     });
   }
 
-  /// Registra o voto e avalia o match na MESMA transação:
-  /// se todos os participantes votaram "sim" numa opção, a sessão vira
-  /// "concluido" na hora e os dois aparelhos recebem pelo stream.
   Future<void> vote({
     required String matchId,
     required int optionIndex,
@@ -222,7 +236,7 @@ class FirestoreService {
     });
   }
 
-  // ---------------- TAMAGOTCHI (PET DO CASAL) ----------------
+  // ---------------- TAMAGOTCHI (PET DO CASAL + LOJINHA FINCH) ----------------
   Stream<PetModel?> streamPet(String coupleId) {
     if (coupleId.isEmpty) return Stream.value(null);
     return _pets.doc(coupleId).snapshots().map(
@@ -237,15 +251,15 @@ class FirestoreService {
     required String name,
     required PetSpecies species,
     required PetAccessory accessory,
+    PetRoomTheme? roomTheme,
   }) =>
       _pets.doc(coupleId).set({
         'name': name.trim().isEmpty ? 'Mochi' : name.trim(),
         'species': species.name,
         'accessory': accessory.name,
+        if (roomTheme != null) 'room_theme': roomTheme.name,
       }, SetOptions(merge: true));
 
-  /// Aplica uma interação no bichinho (alimentar, carinho, banho, brincar, dormir/acordar)
-  /// de forma atômica preservando o decaimento atual e somando XP e moedas.
   Future<PetModel> interactWithPet({
     required String coupleId,
     required String uid,
@@ -257,7 +271,7 @@ class FirestoreService {
     double energyDelta = 0,
     double hygieneDelta = 0,
     int xpGain = 15,
-    int coinsGain = 5,
+    int coinsDelta = 5,
     bool? setSleeping,
   }) async {
     final ref = _pets.doc(coupleId);
@@ -266,6 +280,10 @@ class FirestoreService {
       final current = snap.exists
           ? PetModel.fromMap(snap.id, snap.data()!)
           : PetModel.initial(coupleId);
+
+      if (coinsDelta < 0 && current.coins < coinsDelta.abs()) {
+        throw Exception('Moedinhas insuficientes!');
+      }
 
       final now = DateTime.now();
       final newHunger = (current.currentHunger + hungerDelta).clamp(0.0, 100.0);
@@ -288,7 +306,7 @@ class FirestoreService {
         energy: newEnergy,
         hygiene: newHygiene,
         xp: current.xp + xpGain,
-        coins: current.coins + coinsGain,
+        coins: max(0, current.coins + coinsDelta),
         isSleeping: newSleeping,
         lastUpdated: now,
         lastActionByUid: uid,
@@ -300,6 +318,84 @@ class FirestoreService {
 
       tx.set(ref, updated.toMap());
       return updated;
+    });
+  }
+
+  Future<void> buyOrEquipAccessory({
+    required String coupleId,
+    required PetAccessory accessory,
+  }) async {
+    final ref = _pets.doc(coupleId);
+    await _db.runTransaction((tx) async {
+      final snap = await tx.get(ref);
+      if (!snap.exists) return;
+      final pet = PetModel.fromMap(snap.id, snap.data()!);
+      if (pet.ownsAccessory(accessory)) {
+        tx.update(ref, {'accessory': accessory.name});
+        return;
+      }
+      final cost = PetModel.coinCostForAccessory(accessory);
+      if (pet.coins < cost) {
+        throw Exception('Você precisa de $cost moedinhas 🪙 para comprar ${PetModel.accessoryLabel(accessory)}.');
+      }
+      final owned = {...pet.ownedAccessories, accessory.name}.toList();
+      tx.update(ref, {
+        'coins': pet.coins - cost,
+        'owned_accessories': owned,
+        'accessory': accessory.name,
+      });
+    });
+  }
+
+  Future<void> buyOrEquipRoom({
+    required String coupleId,
+    required PetRoomTheme room,
+  }) async {
+    final ref = _pets.doc(coupleId);
+    await _db.runTransaction((tx) async {
+      final snap = await tx.get(ref);
+      if (!snap.exists) return;
+      final pet = PetModel.fromMap(snap.id, snap.data()!);
+      if (pet.ownsRoom(room)) {
+        tx.update(ref, {'room_theme': room.name});
+        return;
+      }
+      final cost = PetModel.coinCostForRoom(room);
+      if (pet.coins < cost) {
+        throw Exception('Você precisa de $cost moedinhas 🪙 para liberar ${PetModel.roomLabel(room)}.');
+      }
+      final owned = {...pet.ownedRooms, room.name}.toList();
+      tx.update(ref, {
+        'coins': pet.coins - cost,
+        'owned_rooms': owned,
+        'room_theme': room.name,
+      });
+    });
+  }
+
+  Future<void> grantPetReward({
+    required String coupleId,
+    required int xp,
+    required int coins,
+    required String byName,
+    required String reason,
+    required String emoji,
+  }) async {
+    final ref = _pets.doc(coupleId);
+    await _db.runTransaction((tx) async {
+      final snap = await tx.get(ref);
+      if (!snap.exists) return;
+      final current = PetModel.fromMap(snap.id, snap.data()!);
+      final now = DateTime.now();
+      final entry = PetLogEntry(byName: byName, action: reason, emoji: emoji, timestamp: now);
+      final updated = current.copyWith(
+        xp: current.xp + xp,
+        coins: current.coins + coins,
+        happiness: (current.currentHappiness + 12).clamp(0.0, 100.0),
+        lastUpdated: now,
+        history: [entry, ...current.history].take(12).toList(),
+      );
+      tx.set(ref, updated.toMap());
     });
   }
 
@@ -329,4 +425,159 @@ class FirestoreService {
       _reminders.doc(reminderId).update({'reactions.$uid': emoji});
 
   Future<void> deleteReminder(String id) => _reminders.doc(id).delete();
+
+  // ---------------- PERGUNTA DO DIA (SUMONE) ----------------
+  Stream<List<DailyQuestionModel>> streamDailyQuestions(String coupleId) {
+    if (coupleId.isEmpty) return Stream.value([]);
+    return _dailyQuestions
+        .where('couple_id', isEqualTo: coupleId)
+        .snapshots()
+        .map((q) {
+      final list = q.docs.map((d) => DailyQuestionModel.fromMap(d.id, d.data())).toList();
+      list.sort((a, b) => b.dateKey.compareTo(a.dateKey));
+      return list;
+    });
+  }
+
+  /// Salva resposta da Pergunta do Dia. Retorna true se ambos completaram e ganharam bônus!
+  Future<bool> answerDailyQuestion({
+    required String coupleId,
+    required DateTime date,
+    required String uid,
+    required String userName,
+    required String answer,
+  }) async {
+    final dateKey = DailyQuestionsBank.dateKeyFor(date);
+    final docId = '${coupleId}_$dateKey';
+    final ref = _dailyQuestions.doc(docId);
+
+    final rewardedNow = await _db.runTransaction<bool>((tx) async {
+      final snap = await tx.get(ref);
+      final existing = snap.exists
+          ? DailyQuestionModel.fromMap(snap.id, snap.data()!)
+          : DailyQuestionModel(
+              id: docId,
+              coupleId: coupleId,
+              dateKey: dateKey,
+              questionText: DailyQuestionsBank.questionForDate(date),
+              updatedAt: DateTime.now(),
+            );
+
+      final answers = Map<String, String>.from(existing.answers)..[uid] = answer.trim();
+      final names = Map<String, String>.from(existing.answerNames)..[uid] = userName;
+      final shouldReward = answers.length >= 2 && !existing.rewarded;
+
+      tx.set(
+        ref,
+        DailyQuestionModel(
+          id: docId,
+          coupleId: coupleId,
+          dateKey: dateKey,
+          questionText: existing.questionText,
+          answers: answers,
+          answerNames: names,
+          rewarded: existing.rewarded || shouldReward,
+          updatedAt: DateTime.now(),
+        ).toMap(),
+      );
+      return shouldReward;
+    });
+
+    if (rewardedNow) {
+      await grantPetReward(
+        coupleId: coupleId,
+        xp: 35,
+        coins: 20,
+        byName: 'CASAL L&I',
+        reason: 'completou a Pergunta do Dia (+35 XP, +20 🪙)',
+        emoji: '❓',
+      );
+    }
+    return rewardedNow;
+  }
+
+  // ---------------- QUIZ DO CASAL (PAIRED) ----------------
+  Stream<List<CoupleQuizModel>> streamQuizzes(String coupleId) {
+    if (coupleId.isEmpty) return Stream.value([]);
+    return _quizzes
+        .where('couple_id', isEqualTo: coupleId)
+        .snapshots()
+        .map((q) {
+      final list = q.docs.map((d) => CoupleQuizModel.fromMap(d.id, d.data())).toList();
+      list.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      return list;
+    });
+  }
+
+  Future<String> createQuiz(CoupleQuizModel quiz) async {
+    final ref = await _quizzes.add(quiz.toMap());
+    return ref.id;
+  }
+
+  Future<void> submitQuizResponses({
+    required String quizId,
+    required String coupleId,
+    required String uid,
+    required String userName,
+    required List<String> answers,
+  }) async {
+    await _quizzes.doc(quizId).update({'responses.$uid': answers});
+    await grantPetReward(
+      coupleId: coupleId,
+      xp: 20,
+      coins: 12,
+      byName: userName,
+      reason: 'respondeu um Quiz do Casal (+20 XP, +12 🪙)',
+      emoji: '💘',
+    );
+  }
+
+  Future<void> deleteQuiz(String id) => _quizzes.doc(id).delete();
+
+  // ---------------- DATAS & PLANOS (BETWEEN) ----------------
+  Stream<List<CoupleEventModel>> streamEvents(String coupleId) {
+    if (coupleId.isEmpty) return Stream.value([]);
+    return _events
+        .where('couple_id', isEqualTo: coupleId)
+        .snapshots()
+        .map((q) {
+      final list = q.docs.map((d) => CoupleEventModel.fromMap(d.id, d.data())).toList();
+      list.sort((a, b) => a.daysRemaining.compareTo(b.daysRemaining));
+      return list;
+    });
+  }
+
+  Future<String> createEvent(CoupleEventModel event) async {
+    final ref = await _events.add(event.toMap());
+    return ref.id;
+  }
+
+  Future<void> deleteEvent(String id) => _events.doc(id).delete();
+
+  Stream<List<BucketItemModel>> streamBucketItems(String coupleId) {
+    if (coupleId.isEmpty) return Stream.value([]);
+    return _bucket
+        .where('couple_id', isEqualTo: coupleId)
+        .snapshots()
+        .map((q) {
+      final list = q.docs.map((d) => BucketItemModel.fromMap(d.id, d.data())).toList();
+      list.sort((a, b) {
+        if (a.completed != b.completed) return a.completed ? 1 : -1;
+        return b.createdAt.compareTo(a.createdAt);
+      });
+      return list;
+    });
+  }
+
+  Future<String> createBucketItem(BucketItemModel item) async {
+    final ref = await _bucket.add(item.toMap());
+    return ref.id;
+  }
+
+  Future<void> toggleBucketItem(String id, bool completed) => _bucket.doc(id).update({
+        'completed': completed,
+        'completed_at': completed ? Timestamp.fromDate(DateTime.now()) : null,
+      });
+
+  Future<void> deleteBucketItem(String id) => _bucket.doc(id).delete();
 }

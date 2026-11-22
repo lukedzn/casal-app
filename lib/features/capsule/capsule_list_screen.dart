@@ -50,22 +50,6 @@ class _CapsuleListScreenState extends ConsumerState<CapsuleListScreen>
     final partner = ref.watch(partnerProvider).valueOrNull;
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Envelopes do Amor'),
-        bottom: TabBar(
-          controller: _tabController,
-          labelColor: AppTheme.primaryColor,
-          unselectedLabelColor: const Color(0xFF64748B),
-          indicatorColor: AppTheme.primaryColor,
-          indicatorWeight: 3,
-          labelStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
-          tabs: const [
-            Tab(text: 'Para Você 📬'),
-            Tab(text: 'Enviados 💌'),
-            Tab(text: 'Favoritas ⭐'),
-          ],
-        ),
-      ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => Navigator.push(
           context,
@@ -76,6 +60,22 @@ class _CapsuleListScreenState extends ConsumerState<CapsuleListScreen>
       ),
       body: Column(
         children: [
+          Material(
+            color: Colors.white,
+            child: TabBar(
+              controller: _tabController,
+              labelColor: AppTheme.primaryColor,
+              unselectedLabelColor: const Color(0xFF64748B),
+              indicatorColor: AppTheme.primaryColor,
+              indicatorWeight: 3,
+              labelStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+              tabs: const [
+                Tab(text: 'Para Você 📬'),
+                Tab(text: 'Enviados 💌'),
+                Tab(text: 'Favoritas ⭐'),
+              ],
+            ),
+          ),
           // Banner de Pareamento (se parceiro ainda não entrou)
           if (couple != null && partner == null)
             Container(

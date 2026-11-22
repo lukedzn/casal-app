@@ -362,7 +362,6 @@ class _RemindersScreenState extends ConsumerState<RemindersScreen> {
     final remindersAsync = ref.watch(remindersProvider);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Lembrei de Você 💭')),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _sending ? null : _openCustomComposer,
         icon: const Icon(Icons.edit_note_rounded),

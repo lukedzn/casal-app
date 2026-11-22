@@ -2,6 +2,81 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../core/constants.dart';
 
+class PetFoodItem {
+  const PetFoodItem({
+    required this.id,
+    required this.name,
+    required this.emoji,
+    required this.cost,
+    required this.hungerGain,
+    required this.happinessGain,
+    required this.xpGain,
+    required this.reactionText,
+  });
+
+  final String id;
+  final String name;
+  final String emoji;
+  final int cost;
+  final double hungerGain;
+  final double happinessGain;
+  final int xpGain;
+  final String reactionText;
+}
+
+const petFoodMenu = [
+  PetFoodItem(
+    id: 'morango',
+    name: 'Moranguinho',
+    emoji: '🍓',
+    cost: 0,
+    hungerGain: 28,
+    happinessGain: 6,
+    xpGain: 15,
+    reactionText: 'Nham nham! Docinho demais! 😋',
+  ),
+  PetFoodItem(
+    id: 'leite',
+    name: 'Leite Quentinho',
+    emoji: '🥛',
+    cost: 10,
+    hungerGain: 35,
+    happinessGain: 15,
+    xpGain: 20,
+    reactionText: 'Miau! Leite quentinho aquece o coração 💛',
+  ),
+  PetFoodItem(
+    id: 'bolo',
+    name: 'Bolo de Morango',
+    emoji: '🍰',
+    cost: 20,
+    hungerGain: 45,
+    happinessGain: 25,
+    xpGain: 30,
+    reactionText: 'OBA!! Meu bolo favorito! Amo vocês! 🎂💕',
+  ),
+  PetFoodItem(
+    id: 'sorvete',
+    name: 'Sorvete Duplo',
+    emoji: '🍨',
+    cost: 25,
+    hungerGain: 40,
+    happinessGain: 35,
+    xpGain: 32,
+    reactionText: 'Gelaaadinho e perfeito! 🥰✨',
+  ),
+  PetFoodItem(
+    id: 'sushi',
+    name: 'Combinado Sushi',
+    emoji: '🍣',
+    cost: 35,
+    hungerGain: 65,
+    happinessGain: 30,
+    xpGain: 45,
+    reactionText: 'Banquete de luxo!! Tô no paraíso! 👑🍣',
+  ),
+];
+
 class PetLogEntry {
   final String byName;
   final String action;
@@ -38,10 +113,13 @@ class PetModel {
   final String name;
   final PetSpecies species;
   final PetAccessory accessory;
-  final double hunger; // 0..100 (100 = cheio)
-  final double happiness; // 0..100 (100 = radiante)
-  final double energy; // 0..100 (100 = descansado)
-  final double hygiene; // 0..100 (100 = limpinho)
+  final PetRoomTheme roomTheme;
+  final List<String> ownedAccessories;
+  final List<String> ownedRooms;
+  final double hunger;
+  final double happiness;
+  final double energy;
+  final double hygiene;
   final int xp;
   final int coins;
   final bool isSleeping;
@@ -58,6 +136,9 @@ class PetModel {
     required this.name,
     required this.species,
     this.accessory = PetAccessory.nenhum,
+    this.roomTheme = PetRoomTheme.quarto,
+    this.ownedAccessories = const ['nenhum', 'lacinho'],
+    this.ownedRooms = const ['quarto'],
     required this.hunger,
     required this.happiness,
     required this.energy,
@@ -80,13 +161,16 @@ class PetModel {
       coupleId: coupleId,
       name: name,
       species: species,
-      accessory: PetAccessory.nenhum,
-      hunger: 85,
-      happiness: 90,
+      accessory: PetAccessory.lacinho,
+      roomTheme: PetRoomTheme.quarto,
+      ownedAccessories: const ['nenhum', 'lacinho'],
+      ownedRooms: const ['quarto'],
+      hunger: 88,
+      happiness: 92,
       energy: 95,
-      hygiene: 90,
+      hygiene: 92,
       xp: 0,
-      coins: 20,
+      coins: 30,
       isSleeping: false,
       lastUpdated: now,
       lastActionText: 'acabou de nascer! 🥚✨',
@@ -108,19 +192,16 @@ class PetModel {
     return mins / 60.0;
   }
 
-  /// Fome atual (diminui ~4.5/hora acordado, ~2/hora dormindo)
   double get currentHunger {
     final decay = _hoursElapsed * (isSleeping ? 2.0 : 4.5);
     return (hunger - decay).clamp(0.0, 100.0);
   }
 
-  /// Felicidade/carinho atual (diminui ~3.5/hora acordado, ~1/hora dormindo)
   double get currentHappiness {
     final decay = _hoursElapsed * (isSleeping ? 1.0 : 3.5);
     return (happiness - decay).clamp(0.0, 100.0);
   }
 
-  /// Energia atual (se dormindo, recupera +18/hora; acordado, cai ~2.5/hora)
   double get currentEnergy {
     if (isSleeping) {
       return (energy + _hoursElapsed * 18.0).clamp(0.0, 100.0);
@@ -128,7 +209,6 @@ class PetModel {
     return (energy - _hoursElapsed * 2.5).clamp(0.0, 100.0);
   }
 
-  /// Higiene atual (diminui ~2.5/hora acordado, ~0.8/hora dormindo)
   double get currentHygiene {
     final decay = _hoursElapsed * (isSleeping ? 0.8 : 2.5);
     return (hygiene - decay).clamp(0.0, 100.0);
@@ -172,11 +252,11 @@ class PetModel {
       case 'cansado':
         return 'Tô com soninho... me coloca pra dormir? 😴';
       case 'carente':
-        return 'Tô com saudade! Faz um carinho em mim? 🥺';
+        return 'Tô com saudade! Faz um cafuné na minha cabeça? 🥺';
       case 'radiante':
         return 'Tô radiante! O amor de vocês me faz crescer ✨';
       default:
-        return 'Que dia gostoso com o CASAL L&I! 💖';
+        return 'Toca na minha barriguinha ou faz cafuné! 💖';
     }
   }
 
@@ -186,38 +266,104 @@ class PetModel {
       currentHygiene < 35 ||
       (currentEnergy < 25 && !isSleeping);
 
-  /// Nível necessário para cada acessório
+  bool ownsAccessory(PetAccessory acc) {
+    if (acc == PetAccessory.nenhum || acc == PetAccessory.lacinho) return true;
+    return ownedAccessories.contains(acc.name) || level >= requiredLevelForAccessory(acc);
+  }
+
+  bool ownsRoom(PetRoomTheme room) {
+    if (room == PetRoomTheme.quarto) return true;
+    return ownedRooms.contains(room.name);
+  }
+
   static int requiredLevelForAccessory(PetAccessory acc) {
     switch (acc) {
       case PetAccessory.nenhum:
-        return 1;
       case PetAccessory.lacinho:
         return 1;
-      case PetAccessory.festa:
+      case PetAccessory.cachecol:
         return 2;
-      case PetAccessory.oculos:
+      case PetAccessory.festa:
         return 3;
-      case PetAccessory.coroa:
+      case PetAccessory.fone:
+        return 4;
+      case PetAccessory.oculos:
         return 5;
+      case PetAccessory.coroa:
+        return 6;
       case PetAccessory.aureola:
         return 8;
+    }
+  }
+
+  static int coinCostForAccessory(PetAccessory acc) {
+    switch (acc) {
+      case PetAccessory.nenhum:
+      case PetAccessory.lacinho:
+        return 0;
+      case PetAccessory.cachecol:
+        return 25;
+      case PetAccessory.festa:
+        return 30;
+      case PetAccessory.fone:
+        return 40;
+      case PetAccessory.oculos:
+        return 45;
+      case PetAccessory.coroa:
+        return 60;
+      case PetAccessory.aureola:
+        return 80;
     }
   }
 
   static String accessoryLabel(PetAccessory acc) {
     switch (acc) {
       case PetAccessory.nenhum:
-        return 'Sem acessório';
+        return 'Nenhum';
       case PetAccessory.lacinho:
         return 'Lacinho 🎀';
-      case PetAccessory.festa:
-        return 'Chapéu Festa 🎉';
+      case PetAccessory.cachecol:
+        return 'Cachecol 🧣';
+      case PetAccessory.fone:
+        return 'Fone Gamer 🎧';
       case PetAccessory.oculos:
         return 'Óculos Cool 😎';
+      case PetAccessory.festa:
+        return 'Chapéu Festa 🎉';
       case PetAccessory.coroa:
         return 'Coroa Real 👑';
       case PetAccessory.aureola:
         return 'Auréola 😇';
+    }
+  }
+
+  static int coinCostForRoom(PetRoomTheme room) {
+    switch (room) {
+      case PetRoomTheme.quarto:
+        return 0;
+      case PetRoomTheme.jardim:
+        return 40;
+      case PetRoomTheme.cafeteria:
+        return 50;
+      case PetRoomTheme.praia:
+        return 65;
+      case PetRoomTheme.noite:
+        return 80;
+    }
+  }
+
+  static String roomLabel(PetRoomTheme room) {
+    switch (room) {
+      case PetRoomTheme.quarto:
+        return 'Quartinho 🏠';
+      case PetRoomTheme.jardim:
+        return 'Jardim 🌸';
+      case PetRoomTheme.cafeteria:
+        return 'Cafeteria ☕';
+      case PetRoomTheme.praia:
+        return 'Praia 🌅';
+      case PetRoomTheme.noite:
+        return 'Céu Cósmico 🌌';
     }
   }
 
@@ -242,12 +388,15 @@ class PetModel {
       name: map['name'] as String? ?? 'Mochi',
       species: enumFromName(PetSpecies.values, map['species'] as String?, PetSpecies.gatinho),
       accessory: enumFromName(PetAccessory.values, map['accessory'] as String?, PetAccessory.nenhum),
+      roomTheme: enumFromName(PetRoomTheme.values, map['room_theme'] as String?, PetRoomTheme.quarto),
+      ownedAccessories: List<String>.from(map['owned_accessories'] as List? ?? const ['nenhum', 'lacinho']),
+      ownedRooms: List<String>.from(map['owned_rooms'] as List? ?? const ['quarto']),
       hunger: (map['hunger'] as num?)?.toDouble() ?? 85.0,
       happiness: (map['happiness'] as num?)?.toDouble() ?? 90.0,
       energy: (map['energy'] as num?)?.toDouble() ?? 95.0,
       hygiene: (map['hygiene'] as num?)?.toDouble() ?? 90.0,
       xp: (map['xp'] as num?)?.toInt() ?? 0,
-      coins: (map['coins'] as num?)?.toInt() ?? 0,
+      coins: (map['coins'] as num?)?.toInt() ?? 30,
       isSleeping: map['is_sleeping'] as bool? ?? false,
       lastUpdated: (map['last_updated'] as Timestamp?)?.toDate() ?? DateTime.now(),
       lastActionByUid: map['last_action_by_uid'] as String?,
@@ -266,6 +415,9 @@ class PetModel {
         'name': name,
         'species': species.name,
         'accessory': accessory.name,
+        'room_theme': roomTheme.name,
+        'owned_accessories': ownedAccessories,
+        'owned_rooms': ownedRooms,
         'hunger': hunger,
         'happiness': happiness,
         'energy': energy,
@@ -285,6 +437,9 @@ class PetModel {
     String? name,
     PetSpecies? species,
     PetAccessory? accessory,
+    PetRoomTheme? roomTheme,
+    List<String>? ownedAccessories,
+    List<String>? ownedRooms,
     double? hunger,
     double? happiness,
     double? energy,
@@ -305,6 +460,9 @@ class PetModel {
       name: name ?? this.name,
       species: species ?? this.species,
       accessory: accessory ?? this.accessory,
+      roomTheme: roomTheme ?? this.roomTheme,
+      ownedAccessories: ownedAccessories ?? this.ownedAccessories,
+      ownedRooms: ownedRooms ?? this.ownedRooms,
       hunger: hunger ?? this.hunger,
       happiness: happiness ?? this.happiness,
       energy: energy ?? this.energy,

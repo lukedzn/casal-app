@@ -17,7 +17,6 @@ class MatchListScreen extends ConsumerWidget {
     final uid = ref.watch(authUidProvider);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Decisor de Rolês 🎲')),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => Navigator.push(
           context,
