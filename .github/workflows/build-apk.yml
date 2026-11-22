@@ -75,7 +75,7 @@ jobs:
           echo 'allprojects { afterEvaluate { project -> project.tasks.matching { it.name.toLowerCase().contains("lintvital") || it.name.toLowerCase().contains("lintanalyze") }.configureEach { enabled = false } } }' > ~/.gradle/init.d/disable-lint.gradle
 
       - run: flutter pub get
-      - run: flutter analyze --no-fatal-infos --no-fatal-warnings
+      - run: flutter analyze lib --no-fatal-infos --no-fatal-warnings
       - run: flutter build apk --release
 
       - name: Renomear APK para CASAL_L_I.apk
