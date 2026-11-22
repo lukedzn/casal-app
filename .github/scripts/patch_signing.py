@@ -11,12 +11,17 @@ signing_block = """    signingConfigs {
         create("release") {
             val keyPropsFile = rootProject.file("key.properties")
             if (keyPropsFile.exists()) {
-                val props = java.util.Properties()
-                props.load(java.io.FileInputStream(keyPropsFile))
-                storeFile = file(props.getProperty("storeFile"))
-                storePassword = props.getProperty("storePassword")
-                keyAlias = props.getProperty("keyAlias")
-                keyPassword = props.getProperty("keyPassword")
+                val props = keyPropsFile
+                    .readLines()
+                    .filter { it.contains("=") }
+                    .associate {
+                        val idx = it.indexOf("=")
+                        it.substring(0, idx).trim() to it.substring(idx + 1).trim()
+                    }
+                storeFile = file(props["storeFile"] ?: "casal_release.jks")
+                storePassword = props["storePassword"] ?: ""
+                keyAlias = props["keyAlias"] ?: ""
+                keyPassword = props["keyPassword"] ?: ""
             }
         }
     }
