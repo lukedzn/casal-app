@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/capsule_model.dart';
 import '../models/couple_model.dart';
 import '../models/match_model.dart';
+import '../models/pet_model.dart';
+import '../models/reminder_model.dart';
 import '../models/user_model.dart';
 import '../services/firestore_service.dart';
 import '../services/notification_service.dart';
@@ -58,4 +60,20 @@ final matchesProvider = StreamProvider<List<MatchModel>>((ref) {
   final coupleId = user?.coupleId;
   if (coupleId == null || coupleId.isEmpty) return Stream.value([]);
   return ref.watch(firestoreServiceProvider).streamMatches(coupleId);
+});
+
+/// Bichinho Tamagotchi compartilhado do casal
+final petProvider = StreamProvider<PetModel?>((ref) {
+  final user = ref.watch(currentUserProvider).valueOrNull;
+  final coupleId = user?.coupleId;
+  if (coupleId == null || coupleId.isEmpty) return Stream.value(null);
+  return ref.watch(firestoreServiceProvider).streamPet(coupleId);
+});
+
+/// Mural "Lembrei de Você" do casal
+final remindersProvider = StreamProvider<List<ReminderModel>>((ref) {
+  final user = ref.watch(currentUserProvider).valueOrNull;
+  final coupleId = user?.coupleId;
+  if (coupleId == null || coupleId.isEmpty) return Stream.value([]);
+  return ref.watch(firestoreServiceProvider).streamReminders(coupleId);
 });

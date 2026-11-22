@@ -6,6 +6,8 @@ import '../core/constants.dart';
 import '../models/capsule_model.dart';
 import '../models/couple_model.dart';
 import '../models/match_model.dart';
+import '../models/pet_model.dart';
+import '../models/reminder_model.dart';
 import '../models/user_model.dart';
 
 class FirestoreService {
@@ -17,10 +19,22 @@ class FirestoreService {
   CollectionReference<Map<String, dynamic>> get _couples => _db.collection(Collections.couples);
   CollectionReference<Map<String, dynamic>> get _capsules => _db.collection(Collections.capsules);
   CollectionReference<Map<String, dynamic>> get _matches => _db.collection(Collections.matches);
+  CollectionReference<Map<String, dynamic>> get _pets => _db.collection(Collections.pets);
+  CollectionReference<Map<String, dynamic>> get _reminders => _db.collection(Collections.reminders);
 
   // ---------------- USERS ----------------
   Future<void> saveUser(UserModel user) =>
       _users.doc(user.id).set(user.toMap(), SetOptions(merge: true));
+
+  Future<void> updateUserProfile({
+    required String uid,
+    required String nome,
+    String? whatsappPhone,
+  }) =>
+      _users.doc(uid).set({
+        'nome': nome,
+        'whatsapp_phone': (whatsappPhone == null || whatsappPhone.trim().isEmpty) ? null : whatsappPhone.trim(),
+      }, SetOptions(merge: true));
 
   Future<void> updateFcmToken(String uid, String token) =>
       _users.doc(uid).set({'fcm_token': token}, SetOptions(merge: true));
@@ -80,7 +94,6 @@ class FirestoreService {
     final couple = CoupleModel.fromMap(doc.id, doc.data()!);
 
     if (couple.partner1Id == uid) {
-      // Já é o criador
       return;
     }
 
@@ -93,6 +106,11 @@ class FirestoreService {
     batch.set(_users.doc(uid), {'couple_id': cleanCode}, SetOptions(merge: true));
     await batch.commit();
   }
+
+  Future<void> updateCoupleAnniversary(String coupleId, DateTime? date) =>
+      _couples.doc(coupleId).update({
+        'anniversary_date': date != null ? Timestamp.fromDate(date) : null,
+      });
 
   Stream<CoupleModel?> streamCouple(String? coupleId) {
     if (coupleId == null || coupleId.isEmpty) return Stream.value(null);
@@ -107,7 +125,7 @@ class FirestoreService {
     return ref.id;
   }
 
-  /// Todos os envelopes do casal (para filtrar entre recebidos e enviados)
+  /// Todos os envelopes do casal (para filtrar entre recebidos, enviados e favoritos)
   Stream<List<CapsuleModel>> streamCoupleCapsules(String coupleId) {
     if (coupleId.isEmpty) return Stream.value([]);
     return _capsules
@@ -147,6 +165,8 @@ class FirestoreService {
     final ref = await _matches.add(match.toMap());
     return ref.id;
   }
+
+  Future<void> deleteMatch(String id) => _matches.doc(id).delete();
 
   Stream<MatchModel?> streamMatch(String id) => _matches.doc(id).snapshots().map(
         (s) => s.exists ? MatchModel.fromMap(s.id, s.data()!) : null,
@@ -201,4 +221,112 @@ class FirestoreService {
       });
     });
   }
+
+  // ---------------- TAMAGOTCHI (PET DO CASAL) ----------------
+  Stream<PetModel?> streamPet(String coupleId) {
+    if (coupleId.isEmpty) return Stream.value(null);
+    return _pets.doc(coupleId).snapshots().map(
+          (s) => s.exists ? PetModel.fromMap(s.id, s.data()!) : null,
+        );
+  }
+
+  Future<void> createOrResetPet(PetModel pet) => _pets.doc(pet.coupleId).set(pet.toMap());
+
+  Future<void> customizePet({
+    required String coupleId,
+    required String name,
+    required PetSpecies species,
+    required PetAccessory accessory,
+  }) =>
+      _pets.doc(coupleId).set({
+        'name': name.trim().isEmpty ? 'Mochi' : name.trim(),
+        'species': species.name,
+        'accessory': accessory.name,
+      }, SetOptions(merge: true));
+
+  /// Aplica uma interação no bichinho (alimentar, carinho, banho, brincar, dormir/acordar)
+  /// de forma atômica preservando o decaimento atual e somando XP e moedas.
+  Future<PetModel> interactWithPet({
+    required String coupleId,
+    required String uid,
+    required String userName,
+    required String actionText,
+    required String emoji,
+    double hungerDelta = 0,
+    double happinessDelta = 0,
+    double energyDelta = 0,
+    double hygieneDelta = 0,
+    int xpGain = 15,
+    int coinsGain = 5,
+    bool? setSleeping,
+  }) async {
+    final ref = _pets.doc(coupleId);
+    return _db.runTransaction((tx) async {
+      final snap = await tx.get(ref);
+      final current = snap.exists
+          ? PetModel.fromMap(snap.id, snap.data()!)
+          : PetModel.initial(coupleId);
+
+      final now = DateTime.now();
+      final newHunger = (current.currentHunger + hungerDelta).clamp(0.0, 100.0);
+      final newHappiness = (current.currentHappiness + happinessDelta).clamp(0.0, 100.0);
+      final newEnergy = (current.currentEnergy + energyDelta).clamp(0.0, 100.0);
+      final newHygiene = (current.currentHygiene + hygieneDelta).clamp(0.0, 100.0);
+      final newSleeping = setSleeping ?? current.isSleeping;
+
+      final entry = PetLogEntry(
+        byName: userName,
+        action: actionText,
+        emoji: emoji,
+        timestamp: now,
+      );
+      final updatedHistory = [entry, ...current.history].take(12).toList();
+
+      final updated = current.copyWith(
+        hunger: newHunger,
+        happiness: newHappiness,
+        energy: newEnergy,
+        hygiene: newHygiene,
+        xp: current.xp + xpGain,
+        coins: current.coins + coinsGain,
+        isSleeping: newSleeping,
+        lastUpdated: now,
+        lastActionByUid: uid,
+        lastActionByName: userName,
+        lastActionText: actionText,
+        lastActionAt: now,
+        history: updatedHistory,
+      );
+
+      tx.set(ref, updated.toMap());
+      return updated;
+    });
+  }
+
+  // ---------------- LEMBREI DE VOCÊ (REMINDERS) ----------------
+  Stream<List<ReminderModel>> streamReminders(String coupleId) {
+    if (coupleId.isEmpty) return Stream.value([]);
+    return _reminders
+        .where('couple_id', isEqualTo: coupleId)
+        .snapshots()
+        .map((q) {
+      final list = q.docs.map((d) => ReminderModel.fromMap(d.id, d.data())).toList();
+      list.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      return list;
+    });
+  }
+
+  Future<String> createReminder(ReminderModel reminder) async {
+    final ref = await _reminders.add(reminder.toMap());
+    return ref.id;
+  }
+
+  Future<void> reactToReminder({
+    required String reminderId,
+    required String uid,
+    required String emoji,
+  }) =>
+      _reminders.doc(reminderId).update({'reactions.$uid': emoji});
+
+  Future<void> deleteReminder(String id) => _reminders.doc(id).delete();
 }

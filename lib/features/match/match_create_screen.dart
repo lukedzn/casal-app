@@ -6,6 +6,19 @@ import '../../models/match_model.dart';
 import '../../providers/providers.dart';
 import 'match_vote_screen.dart';
 
+class _MatchTemplate {
+  const _MatchTemplate(this.label, this.title, this.options);
+  final String label;
+  final String title;
+  final List<String> options;
+}
+
+const _templates = [
+  _MatchTemplate('🍕 Comida', 'O que vamos comer hoje?', ['Pizza 🍕', 'Hambúrguer 🍔', 'Sushi 🍣', 'Massas 🍝']),
+  _MatchTemplate('🎬 Filme', 'Qual filme ou série ver?', ['Comédia Romântica 💕', 'Suspense / Mistério 🔍', 'Animação fofa ✨', 'Ação / Aventura 🍿']),
+  _MatchTemplate('🚗 Passeio', 'Onde vamos passear?', ['Cinema 🎬', 'Sorveteria 🍦', 'Parque / Caminhada 🌳', 'Ficar agarradinhos em casa 🛋️']),
+];
+
 class MatchCreateScreen extends ConsumerStatefulWidget {
   const MatchCreateScreen({super.key});
 
@@ -28,6 +41,19 @@ class _MatchCreateScreenState extends ConsumerState<MatchCreateScreen> {
       c.dispose();
     }
     super.dispose();
+  }
+
+  void _applyTemplate(_MatchTemplate tpl) {
+    setState(() {
+      _titulo.text = tpl.title;
+      for (final c in _opts) {
+        c.dispose();
+      }
+      _opts.clear();
+      for (final opt in tpl.options) {
+        _opts.add(TextEditingController(text: opt));
+      }
+    });
   }
 
   void _snack(String msg) =>
@@ -57,11 +83,6 @@ class _MatchCreateScreenState extends ConsumerState<MatchCreateScreen> {
             timestampCriacao: DateTime.now(),
           ));
 
-      await ref.read(notificationServiceProvider).sendWhatsApp(
-            to: partner,
-            text: 'Nova decisão para votar: ${_titulo.text.trim()} 🎲',
-          );
-
       if (!mounted) return;
       Navigator.pushReplacement(
         context,
@@ -78,13 +99,29 @@ class _MatchCreateScreenState extends ConsumerState<MatchCreateScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Nova decisão')),
+      appBar: AppBar(title: const Text('Nova Decisão 🎲')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          const Text(
+            'Modelos rápidos:',
+            style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Color(0xFF64748B)),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: _templates
+                .map((t) => ActionChip(
+                      label: Text(t.label, style: const TextStyle(fontWeight: FontWeight.w700)),
+                      onPressed: () => _applyTemplate(t),
+                    ))
+                .toList(),
+          ),
+          const SizedBox(height: 16),
           TextField(
             controller: _titulo,
-            decoration: const InputDecoration(labelText: 'Título', border: OutlineInputBorder()),
+            decoration: const InputDecoration(labelText: 'Título da votação'),
           ),
           const SizedBox(height: 16),
           for (var i = 0; i < _opts.length; i++)
@@ -97,7 +134,6 @@ class _MatchCreateScreenState extends ConsumerState<MatchCreateScreen> {
                       controller: _opts[i],
                       decoration: InputDecoration(
                         labelText: 'Opção ${i + 1}',
-                        border: const OutlineInputBorder(),
                       ),
                     ),
                   ),
@@ -116,11 +152,12 @@ class _MatchCreateScreenState extends ConsumerState<MatchCreateScreen> {
               label: const Text('Adicionar opção'),
             ),
           const SizedBox(height: 16),
-          FilledButton(
+          FilledButton.icon(
             onPressed: _saving ? null : _save,
-            child: _saving
-                ? const SizedBox(height: 18, width: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                : const Text('Começar a votar'),
+            icon: _saving
+                ? const SizedBox(height: 18, width: 18, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                : const Icon(Icons.favorite),
+            label: const Text('Começar a Votar ❤️'),
           ),
         ],
       ),

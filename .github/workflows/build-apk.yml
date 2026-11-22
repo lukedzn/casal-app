@@ -38,14 +38,32 @@ jobs:
             cp -rf assets/res/* android/app/src/main/res/
           fi
 
-      - name: Ajustes Android (minSdk 23, internet, notificações, google-services, nome CASAL L&I)
+      - name: Ajustes Android (minSdk 23, desugaring, notificações, queries WhatsApp, nome CASAL L&I)
         run: |
           for f in android/app/build.gradle android/app/build.gradle.kts; do
             [ -f "$f" ] && sed -i -E 's/minSdk(Version)?( =|) *(flutter\.minSdkVersion|[0-9]+)/minSdk\1\2 23/' "$f" || true
           done
+          # Habilita Core Library Desugaring exigido pelo flutter_local_notifications
+          if [ -f android/app/build.gradle.kts ]; then
+            sed -i 's/compileOptions {/compileOptions {\n        isCoreLibraryDesugaringEnabled = true/' android/app/build.gradle.kts
+            echo '' >> android/app/build.gradle.kts
+            echo 'dependencies {' >> android/app/build.gradle.kts
+            echo '    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")' >> android/app/build.gradle.kts
+            echo '}' >> android/app/build.gradle.kts
+          fi
+          if [ -f android/app/build.gradle ]; then
+            sed -i 's/compileOptions {/compileOptions {\n        coreLibraryDesugaringEnabled true/' android/app/build.gradle
+            echo '' >> android/app/build.gradle
+            echo 'dependencies {' >> android/app/build.gradle
+            echo "    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.4'" >> android/app/build.gradle
+            echo '}' >> android/app/build.gradle
+          fi
           # Altera o nome do aplicativo no Android para "CASAL L&I"
           sed -i -E 's/android:label="[^"]*"/android:label="CASAL L\&amp;I"/' android/app/src/main/AndroidManifest.xml
-          sed -i 's#<application#<uses-permission android:name="android.permission.INTERNET"/>\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>\n    <queries>\n        <package android:name="com.whatsapp"/>\n        <package android:name="com.whatsapp.w4b"/>\n        <intent>\n            <action android:name="android.intent.action.VIEW"/>\n            <data android:scheme="https"/>\n        </intent>\n    </queries>\n    <application#' android/app/src/main/AndroidManifest.xml
+          # Adiciona permissões de internet, notificações, vibração, boot e queries do WhatsApp
+          sed -i 's#<application#<uses-permission android:name="android.permission.INTERNET"/>\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>\n    <uses-permission android:name="android.permission.VIBRATE"/>\n    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>\n    <queries>\n        <package android:name="com.whatsapp"/>\n        <package android:name="com.whatsapp.w4b"/>\n        <intent>\n            <action android:name="android.intent.action.VIEW"/>\n            <data android:scheme="https"/>\n        </intent>\n    </queries>\n    <application#' android/app/src/main/AndroidManifest.xml
+          # Adiciona receivers do flutter_local_notifications para notificações agendadas
+          sed -i 's#</application>#    <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver" />\n        <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver">\n            <intent-filter>\n                <action android:name="android.intent.action.BOOT_COMPLETED"/>\n                <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>\n                <action android:name="android.intent.action.QUICKBOOT_POWERON" />\n                <action android:name="com.htc.intent.action.QUICKBOOT_POWERON"/>\n            </intent-filter>\n        </receiver>\n    </application>#' android/app/src/main/AndroidManifest.xml
           if [ -f android/build.gradle ]; then
             sed -i "s#dependencies {#dependencies {\n        classpath 'com.google.gms:google-services:4.4.2'#" android/build.gradle || true
           fi
@@ -57,6 +75,7 @@ jobs:
           echo 'allprojects { afterEvaluate { project -> project.tasks.matching { it.name.toLowerCase().contains("lintvital") || it.name.toLowerCase().contains("lintanalyze") }.configureEach { enabled = false } } }' > ~/.gradle/init.d/disable-lint.gradle
 
       - run: flutter pub get
+      - run: flutter analyze --no-fatal-infos --no-fatal-warnings
       - run: flutter build apk --release
 
       - name: Renomear APK para CASAL_L_I.apk
