@@ -49,6 +49,7 @@ class NotificationService {
   final Map<String, int> _seenQuestionCounts = {};
   DateTime? _lastSeenPetActionAt;
   DateTime? _lastSeenPartnerMoodAt;
+  DateTime? _lastSeenPartnerActivityAt;
   bool _capsulesBootstrapped = false;
   bool _remindersBootstrapped = false;
   bool _matchesBootstrapped = false;
@@ -291,6 +292,27 @@ class NotificationService {
       }
       if (updatedAt != null) {
         _lastSeenPartnerMoodAt = updatedAt;
+      }
+
+      // Notifica também quando o parceiro atualiza o que está ouvindo ou assistindo!
+      final actAt = partner.activityUpdatedAt;
+      if (_partnerBootstrapped &&
+          actAt != null &&
+          partner.hasActiveMedia &&
+          (_lastSeenPartnerActivityAt == null || actAt.isAfter(_lastSeenPartnerActivityAt!))) {
+        final isListening = partner.activityType == 'ouvindo';
+        showLocalNotification(
+          id: 78000 + (actAt.millisecondsSinceEpoch % 2000),
+          title: isListening
+              ? '🎧 ${partner.nome} está ouvindo agora'
+              : '🎬 ${partner.nome} está assistindo agora',
+          body: partner.activitySubtitle != null
+              ? '${partner.activityTitle} • ${partner.activitySubtitle}'
+              : partner.activityTitle!,
+        );
+      }
+      if (actAt != null) {
+        _lastSeenPartnerActivityAt = actAt;
       }
       _partnerBootstrapped = true;
     });

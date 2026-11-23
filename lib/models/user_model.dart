@@ -3,16 +3,22 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 class UserModel {
   final String id;
   final String nome;
-  final String? coupleId; // Código ou ID do casal
+  final String? coupleId;
   final String? fcmToken;
-  final String? whatsappPhone; // ex.: +5511999999999
-  final String? whatsappApiKey; // chave legada do CallMeBot
+  final String? whatsappPhone;
+  final String? whatsappApiKey;
   // Status / Humor do Dia
   final String? moodEmoji;
   final String? moodLabel;
   final String? moodNote;
   final int? moodEnergy; // 1..5
   final DateTime? moodUpdatedAt;
+  // O que está ouvindo ou assistindo no momento
+  final String? activityType; // 'ouvindo' | 'assistindo'
+  final String? activityTitle; // Ex: "Die With A Smile - Bruno Mars" ou "Stranger Things"
+  final String? activitySubtitle; // Ex: artista / episódio / plataforma
+  final String? activityLink; // Link opcional (Spotify, YouTube, etc.)
+  final DateTime? activityUpdatedAt;
 
   const UserModel({
     required this.id,
@@ -26,6 +32,11 @@ class UserModel {
     this.moodNote,
     this.moodEnergy,
     this.moodUpdatedAt,
+    this.activityType,
+    this.activityTitle,
+    this.activitySubtitle,
+    this.activityLink,
+    this.activityUpdatedAt,
   });
 
   bool get hasMoodToday {
@@ -34,6 +45,13 @@ class UserModel {
     return moodUpdatedAt!.year == now.year &&
         moodUpdatedAt!.month == now.month &&
         moodUpdatedAt!.day == now.day;
+  }
+
+  /// Considera atividade "ao vivo / recente" se atualizada nas últimas 12 horas
+  bool get hasActiveMedia {
+    if (activityType == null || activityTitle == null || activityTitle!.trim().isEmpty) return false;
+    if (activityUpdatedAt == null) return false;
+    return DateTime.now().difference(activityUpdatedAt!).inHours < 12;
   }
 
   factory UserModel.fromMap(String id, Map<String, dynamic> map) {
@@ -49,6 +67,11 @@ class UserModel {
       moodNote: map['mood_note'] as String?,
       moodEnergy: (map['mood_energy'] as num?)?.toInt(),
       moodUpdatedAt: (map['mood_updated_at'] as Timestamp?)?.toDate(),
+      activityType: map['activity_type'] as String?,
+      activityTitle: map['activity_title'] as String?,
+      activitySubtitle: map['activity_subtitle'] as String?,
+      activityLink: map['activity_link'] as String?,
+      activityUpdatedAt: (map['activity_updated_at'] as Timestamp?)?.toDate(),
     );
   }
 
@@ -63,33 +86,10 @@ class UserModel {
         'mood_note': moodNote,
         'mood_energy': moodEnergy,
         'mood_updated_at': moodUpdatedAt != null ? Timestamp.fromDate(moodUpdatedAt!) : null,
+        'activity_type': activityType,
+        'activity_title': activityTitle,
+        'activity_subtitle': activitySubtitle,
+        'activity_link': activityLink,
+        'activity_updated_at': activityUpdatedAt != null ? Timestamp.fromDate(activityUpdatedAt!) : null,
       };
-
-  UserModel copyWith({
-    String? id,
-    String? nome,
-    String? coupleId,
-    String? fcmToken,
-    String? whatsappPhone,
-    String? whatsappApiKey,
-    String? moodEmoji,
-    String? moodLabel,
-    String? moodNote,
-    int? moodEnergy,
-    DateTime? moodUpdatedAt,
-  }) {
-    return UserModel(
-      id: id ?? this.id,
-      nome: nome ?? this.nome,
-      coupleId: coupleId ?? this.coupleId,
-      fcmToken: fcmToken ?? this.fcmToken,
-      whatsappPhone: whatsappPhone ?? this.whatsappPhone,
-      whatsappApiKey: whatsappApiKey ?? this.whatsappApiKey,
-      moodEmoji: moodEmoji ?? this.moodEmoji,
-      moodLabel: moodLabel ?? this.moodLabel,
-      moodNote: moodNote ?? this.moodNote,
-      moodEnergy: moodEnergy ?? this.moodEnergy,
-      moodUpdatedAt: moodUpdatedAt ?? this.moodUpdatedAt,
-    );
-  }
 }

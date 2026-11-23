@@ -5,6 +5,7 @@ import '../models/capsule_model.dart';
 import '../models/couple_event_model.dart';
 import '../models/couple_model.dart';
 import '../models/couple_quiz_model.dart';
+import '../models/custom_question_model.dart';
 import '../models/daily_question_model.dart';
 import '../models/match_model.dart';
 import '../models/pet_model.dart';
@@ -111,4 +112,12 @@ final bucketItemsProvider = StreamProvider<List<BucketItemModel>>((ref) {
   final coupleId = user?.coupleId;
   if (coupleId == null || coupleId.isEmpty) return Stream.value([]);
   return ref.watch(firestoreServiceProvider).streamBucketItems(coupleId);
+});
+
+/// Pote de Perguntas personalizadas com Tags para sorteio
+final customQuestionsProvider = StreamProvider<List<CustomQuestionModel>>((ref) {
+  final user = ref.watch(currentUserProvider).valueOrNull;
+  final coupleId = user?.coupleId;
+  if (coupleId == null || coupleId.isEmpty) return Stream.value([]);
+  return ref.watch(firestoreServiceProvider).streamCustomQuestions(coupleId);
 });

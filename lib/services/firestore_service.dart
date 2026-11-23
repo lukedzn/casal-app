@@ -7,6 +7,7 @@ import '../models/capsule_model.dart';
 import '../models/couple_event_model.dart';
 import '../models/couple_model.dart';
 import '../models/couple_quiz_model.dart';
+import '../models/custom_question_model.dart';
 import '../models/daily_question_model.dart';
 import '../models/match_model.dart';
 import '../models/pet_model.dart';
@@ -29,6 +30,8 @@ class FirestoreService {
   CollectionReference<Map<String, dynamic>> get _quizzes => _db.collection(Collections.coupleQuizzes);
   CollectionReference<Map<String, dynamic>> get _events => _db.collection(Collections.coupleEvents);
   CollectionReference<Map<String, dynamic>> get _bucket => _db.collection(Collections.bucketItems);
+  CollectionReference<Map<String, dynamic>> get _customQuestions =>
+      _db.collection(Collections.customQuestions);
 
   // ---------------- USERS & STATUS DO DIA ----------------
   Future<void> saveUser(UserModel user) =>
@@ -57,6 +60,21 @@ class FirestoreService {
         'mood_note': (note == null || note.trim().isEmpty) ? null : note.trim(),
         'mood_energy': energy.clamp(1, 5),
         'mood_updated_at': Timestamp.fromDate(DateTime.now()),
+      }, SetOptions(merge: true));
+
+  Future<void> updateUserActivity({
+    required String uid,
+    required String? type, // 'ouvindo' | 'assistindo' | null (limpar)
+    String? title,
+    String? subtitle,
+    String? link,
+  }) =>
+      _users.doc(uid).set({
+        'activity_type': type,
+        'activity_title': (title == null || title.trim().isEmpty) ? null : title.trim(),
+        'activity_subtitle': (subtitle == null || subtitle.trim().isEmpty) ? null : subtitle.trim(),
+        'activity_link': (link == null || link.trim().isEmpty) ? null : link.trim(),
+        'activity_updated_at': type != null ? Timestamp.fromDate(DateTime.now()) : null,
       }, SetOptions(merge: true));
 
   Future<void> updateFcmToken(String uid, String token) =>
@@ -580,4 +598,57 @@ class FirestoreService {
       });
 
   Future<void> deleteBucketItem(String id) => _bucket.doc(id).delete();
+
+  // ---------------- POTE DE PERGUNTAS COM TAGS ----------------
+  Stream<List<CustomQuestionModel>> streamCustomQuestions(String coupleId) {
+    if (coupleId.isEmpty) return Stream.value([]);
+    return _customQuestions
+        .where('couple_id', isEqualTo: coupleId)
+        .snapshots()
+        .map((q) {
+      final list = q.docs.map((d) => CustomQuestionModel.fromMap(d.id, d.data())).toList();
+      list.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      return list;
+    });
+  }
+
+  Future<String> createCustomQuestion(CustomQuestionModel question) async {
+    final ref = await _customQuestions.add(question.toMap());
+    return ref.id;
+  }
+
+  Future<void> markCustomQuestionDrawn(String id) => _customQuestions.doc(id).update({
+        'drawn': true,
+        'drawn_at': Timestamp.fromDate(DateTime.now()),
+      });
+
+  Future<void> resetCustomQuestionToJar(String id) => _customQuestions.doc(id).update({
+        'drawn': false,
+        'drawn_at': null,
+      });
+
+  Future<void> answerCustomQuestion({
+    required String questionId,
+    required String coupleId,
+    required String uid,
+    required String userName,
+    required String answer,
+  }) async {
+    await _customQuestions.doc(questionId).update({
+      'answers.$uid': answer.trim(),
+      'answer_names.$uid': userName,
+      'drawn': true,
+      'drawn_at': Timestamp.fromDate(DateTime.now()),
+    });
+    await grantPetReward(
+      coupleId: coupleId,
+      xp: 15,
+      coins: 10,
+      byName: userName,
+      reason: 'respondeu uma pergunta sorteada (+15 XP, +10 🪙)',
+      emoji: '🏺',
+    );
+  }
+
+  Future<void> deleteCustomQuestion(String id) => _customQuestions.doc(id).delete();
 }

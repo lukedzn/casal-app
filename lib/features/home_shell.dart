@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../core/constants.dart';
 import '../core/theme.dart';
@@ -118,15 +119,20 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
     );
   }
 
-  /// Seletor rápido de Status / Humor do Dia (sem precisar desabafar por completo!)
-  void _openMoodPickerSheet(UserModel? me) {
+  /// Modal unificado do Meu Status: Aba 0 = Humor do Dia, Aba 1 = Ouvindo/Assistindo Agora!
+  void _openMyStatusSheet(UserModel? me, {int initialTab = 0}) {
     if (me == null) return;
-    var selected = _moodOptions.firstWhere(
+    var selectedMood = _moodOptions.firstWhere(
       (m) => m.label == me.moodLabel,
       orElse: () => _moodOptions.first,
     );
     int energy = me.moodEnergy ?? 4;
     final noteCtrl = TextEditingController(text: me.hasMoodToday ? (me.moodNote ?? '') : '');
+
+    String actType = me.activityType ?? 'ouvindo';
+    final actTitleCtrl = TextEditingController(text: me.hasActiveMedia ? (me.activityTitle ?? '') : '');
+    final actSubCtrl = TextEditingController(text: me.hasActiveMedia ? (me.activitySubtitle ?? '') : '');
+    final actLinkCtrl = TextEditingController(text: me.hasActiveMedia ? (me.activityLink ?? '') : '');
 
     showModalBottomSheet<void>(
       context: context,
@@ -134,116 +140,265 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setModalState) => Padding(
-          padding: EdgeInsets.fromLTRB(20, 16, 20, MediaQuery.of(ctx).viewInsets.bottom + 24),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Center(
-                  child: Container(
+      builder: (ctx) => DefaultTabController(
+        length: 2,
+        initialIndex: initialTab,
+        child: StatefulBuilder(
+          builder: (ctx, setModalState) => Padding(
+            padding: EdgeInsets.fromLTRB(20, 14, 20, MediaQuery.of(ctx).viewInsets.bottom + 20),
+            child: SizedBox(
+              height: MediaQuery.of(ctx).size.height * 0.68,
+              child: Column(
+                children: [
+                  Container(
                     width: 40,
                     height: 4,
                     decoration: BoxDecoration(color: const Color(0xFFCBD5E1), borderRadius: BorderRadius.circular(2)),
                   ),
-                ),
-                const SizedBox(height: 14),
-                const Text(
-                  'Como você está se sentindo hoje? 💭',
-                  style: TextStyle(fontSize: 17.5, fontWeight: FontWeight.w900),
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 4),
-                const Text(
-                  'Um sinal rápido para seu amor saber como cuidar de você hoje, sem precisar explicar tudo.',
-                  style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 14),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: _moodOptions.map((m) {
-                    final active = m.label == selected.label;
-                    return ChoiceChip(
-                      avatar: Text(m.emoji, style: const TextStyle(fontSize: 16)),
-                      label: Text(
-                        m.label,
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w700,
-                          color: active ? m.color : const Color(0xFF334155),
-                        ),
-                      ),
-                      selected: active,
-                      selectedColor: m.color.withOpacity(0.14),
-                      side: BorderSide(color: active ? m.color : const Color(0xFFE2E8F0)),
-                      onSelected: (_) => setModalState(() => selected = m),
-                    );
-                  }).toList(),
-                ),
-                const SizedBox(height: 16),
-
-                // Nível de energia/bateria do dia
-                Row(
-                  children: [
-                    const Text('Bateria do dia:', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
-                    const Spacer(),
-                    for (int i = 1; i <= 5; i++)
-                      GestureDetector(
-                        onTap: () {
-                          HapticFeedback.selectionClick();
-                          setModalState(() => energy = i);
-                        },
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 3),
-                          child: Icon(
-                            i <= energy ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-                            color: i <= energy ? AppTheme.primaryColor : const Color(0xFFCBD5E1),
-                            size: 24,
+                  const SizedBox(height: 10),
+                  const TabBar(
+                    labelColor: AppTheme.primaryColor,
+                    indicatorColor: AppTheme.primaryColor,
+                    labelStyle: TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+                    tabs: [
+                      Tab(text: '💭 Humor do Dia'),
+                      Tab(text: '🎧 Ouvindo / Assistindo'),
+                    ],
+                  ),
+                  Expanded(
+                    child: TabBarView(
+                      children: [
+                        // ABA 1: HUMOR DO DIA
+                        SingleChildScrollView(
+                          padding: const EdgeInsets.only(top: 14),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              const Text(
+                                'Um sinal rápido para seu amor saber como cuidar de você hoje, sem precisar desabafar tudo.',
+                                style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                                textAlign: TextAlign.center,
+                              ),
+                              const SizedBox(height: 12),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 8,
+                                children: _moodOptions.map((m) {
+                                  final active = m.label == selectedMood.label;
+                                  return ChoiceChip(
+                                    avatar: Text(m.emoji, style: const TextStyle(fontSize: 15)),
+                                    label: Text(
+                                      m.label,
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                        color: active ? m.color : const Color(0xFF334155),
+                                      ),
+                                    ),
+                                    selected: active,
+                                    selectedColor: m.color.withOpacity(0.14),
+                                    side: BorderSide(color: active ? m.color : const Color(0xFFE2E8F0)),
+                                    onSelected: (_) => setModalState(() => selectedMood = m),
+                                  );
+                                }).toList(),
+                              ),
+                              const SizedBox(height: 14),
+                              Row(
+                                children: [
+                                  const Text('Bateria do dia:', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+                                  const Spacer(),
+                                  for (int i = 1; i <= 5; i++)
+                                    GestureDetector(
+                                      onTap: () {
+                                        HapticFeedback.selectionClick();
+                                        setModalState(() => energy = i);
+                                      },
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(horizontal: 3),
+                                        child: Icon(
+                                          i <= energy ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+                                          color: i <= energy ? AppTheme.primaryColor : const Color(0xFFCBD5E1),
+                                          size: 24,
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                              const SizedBox(height: 12),
+                              TextField(
+                                controller: noteCtrl,
+                                maxLength: 50,
+                                decoration: const InputDecoration(
+                                  labelText: 'Recadinho curto (opcional)',
+                                  hintText: 'Ex.: Só preciso de um abraço hoje...',
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              FilledButton.icon(
+                                onPressed: () async {
+                                  await ref.read(firestoreServiceProvider).updateUserMood(
+                                        uid: me.id,
+                                        emoji: selectedMood.emoji,
+                                        label: selectedMood.label,
+                                        note: noteCtrl.text,
+                                        energy: energy,
+                                      );
+                                  HapticFeedback.mediumImpact();
+                                  if (ctx.mounted) Navigator.pop(ctx);
+                                  if (mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text('Humor atualizado: ${selectedMood.emoji} ${selectedMood.label}'),
+                                        backgroundColor: AppTheme.primaryColor,
+                                      ),
+                                    );
+                                  }
+                                },
+                                icon: const Icon(Icons.check_rounded),
+                                label: const Text('Salvar Meu Humor'),
+                              ),
+                            ],
                           ),
                         ),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 14),
 
-                TextField(
-                  controller: noteCtrl,
-                  maxLength: 50,
-                  decoration: const InputDecoration(
-                    labelText: 'Recadinho curto (opcional)',
-                    hintText: 'Ex.: Só preciso de um abraço hoje...',
-                  ),
-                ),
-                const SizedBox(height: 10),
-
-                FilledButton.icon(
-                  onPressed: () async {
-                    await ref.read(firestoreServiceProvider).updateUserMood(
-                          uid: me.id,
-                          emoji: selected.emoji,
-                          label: selected.label,
-                          note: noteCtrl.text,
-                          energy: energy,
-                        );
-                    HapticFeedback.mediumImpact();
-                    if (ctx.mounted) Navigator.pop(ctx);
-                    if (mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text('Status atualizado: ${selected.emoji} ${selected.label}'),
-                          backgroundColor: AppTheme.primaryColor,
+                        // ABA 2: OUVINDO / ASSISTINDO NO MOMENTO
+                        SingleChildScrollView(
+                          padding: const EdgeInsets.only(top: 14),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              const Text(
+                                'Compartilhe com seu amor o que está tocando no fone ou passando na tela agora!',
+                                style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                                textAlign: TextAlign.center,
+                              ),
+                              const SizedBox(height: 14),
+                              SegmentedButton<String>(
+                                segments: const [
+                                  ButtonSegment(value: 'ouvindo', icon: Icon(Icons.headphones_rounded), label: Text('Ouvindo 🎧')),
+                                  ButtonSegment(value: 'assistindo', icon: Icon(Icons.live_tv_rounded), label: Text('Assistindo 🎬')),
+                                ],
+                                selected: {actType},
+                                onSelectionChanged: (s) => setModalState(() => actType = s.first),
+                              ),
+                              const SizedBox(height: 14),
+                              TextField(
+                                controller: actTitleCtrl,
+                                textCapitalization: TextCapitalization.sentences,
+                                decoration: InputDecoration(
+                                  labelText: actType == 'ouvindo' ? 'Música ou Podcast' : 'Filme, Série, Anime ou Vídeo',
+                                  hintText: actType == 'ouvindo'
+                                      ? 'Ex.: Die With A Smile'
+                                      : 'Ex.: Stranger Things',
+                                  prefixIcon: Icon(
+                                    actType == 'ouvindo' ? Icons.music_note_rounded : Icons.movie_outlined,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 10),
+                              TextField(
+                                controller: actSubCtrl,
+                                textCapitalization: TextCapitalization.sentences,
+                                decoration: InputDecoration(
+                                  labelText: actType == 'ouvindo' ? 'Artista / App (opcional)' : 'Episódio / Plataforma (opcional)',
+                                  hintText: actType == 'ouvindo' ? 'Ex.: Bruno Mars • Spotify' : 'Ex.: Temp. 3 Ep. 4 • Netflix',
+                                ),
+                              ),
+                              const SizedBox(height: 10),
+                              Wrap(
+                                spacing: 6,
+                                runSpacing: 6,
+                                children: (actType == 'ouvindo'
+                                        ? ['Spotify', 'YouTube Music', 'Apple Music', 'Podcast']
+                                        : ['Netflix', 'YouTube', 'Prime Video', 'Disney+', 'Max'])
+                                    .map((plat) => ActionChip(
+                                          label: Text(plat, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
+                                          onPressed: () {
+                                            setModalState(() {
+                                              if (actSubCtrl.text.trim().isEmpty) {
+                                                actSubCtrl.text = plat;
+                                              } else if (!actSubCtrl.text.contains(plat)) {
+                                                actSubCtrl.text = '${actSubCtrl.text.trim()} • $plat';
+                                              }
+                                            });
+                                          },
+                                        ))
+                                    .toList(),
+                              ),
+                              const SizedBox(height: 10),
+                              TextField(
+                                controller: actLinkCtrl,
+                                keyboardType: TextInputType.url,
+                                decoration: const InputDecoration(
+                                  labelText: 'Link para ouvir/ver junto (opcional)',
+                                  hintText: 'Cole um link do Spotify, YouTube...',
+                                  prefixIcon: Icon(Icons.link_rounded),
+                                ),
+                              ),
+                              const SizedBox(height: 16),
+                              Row(
+                                children: [
+                                  if (me.hasActiveMedia) ...[
+                                    Expanded(
+                                      child: OutlinedButton(
+                                        onPressed: () async {
+                                          await ref.read(firestoreServiceProvider).updateUserActivity(
+                                                uid: me.id,
+                                                type: null,
+                                              );
+                                          if (ctx.mounted) Navigator.pop(ctx);
+                                        },
+                                        child: const Text('Parar'),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 10),
+                                  ],
+                                  Expanded(
+                                    flex: 2,
+                                    child: FilledButton.icon(
+                                      onPressed: () async {
+                                        if (actTitleCtrl.text.trim().isEmpty) {
+                                          ScaffoldMessenger.of(ctx).showSnackBar(
+                                            const SnackBar(content: Text('Digite o nome do que está curtindo agora!')),
+                                          );
+                                          return;
+                                        }
+                                        await ref.read(firestoreServiceProvider).updateUserActivity(
+                                              uid: me.id,
+                                              type: actType,
+                                              title: actTitleCtrl.text,
+                                              subtitle: actSubCtrl.text,
+                                              link: actLinkCtrl.text,
+                                            );
+                                        HapticFeedback.mediumImpact();
+                                        if (ctx.mounted) Navigator.pop(ctx);
+                                        if (mounted) {
+                                          ScaffoldMessenger.of(context).showSnackBar(
+                                            SnackBar(
+                                              content: Text(
+                                                actType == 'ouvindo'
+                                                    ? '🎧 Atualizado: Ouvindo "${actTitleCtrl.text.trim()}"'
+                                                    : '🎬 Atualizado: Assistindo "${actTitleCtrl.text.trim()}"',
+                                              ),
+                                              backgroundColor: AppTheme.primaryColor,
+                                            ),
+                                          );
+                                        }
+                                      },
+                                      icon: Icon(actType == 'ouvindo' ? Icons.headphones : Icons.play_arrow_rounded),
+                                      label: const Text('Compartilhar Agora'),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
                         ),
-                      );
-                    }
-                  },
-                  icon: const Icon(Icons.check_rounded),
-                  label: const Text('Atualizar Meu Status'),
-                ),
-              ],
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -251,11 +406,13 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
     );
   }
 
-  /// Exibe o detalhe do humor do parceiro + botão de mandar carinho/abraço em 1 toque!
-  void _openPartnerMoodDialog(UserModel partner) {
+  /// Exibe o cartão completo do parceiro: Humor do Dia + O que está ouvindo/assistindo!
+  void _openPartnerStatusDialog(UserModel partner) {
     final user = ref.read(currentUserProvider).valueOrNull;
     final couple = ref.read(coupleProvider).valueOrNull;
     final hasToday = partner.hasMoodToday;
+    final hasMedia = partner.hasActiveMedia;
+    final isListening = partner.activityType == 'ouvindo';
 
     showDialog<void>(
       context: context,
@@ -267,65 +424,142 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
             const SizedBox(width: 10),
             Expanded(
               child: Text(
-                'Como ${partner.nome} está hoje',
+                'Status de ${partner.nome}',
                 style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800),
               ),
             ),
           ],
         ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (!hasToday)
-              const Text(
-                'Ainda não atualizou o humor de hoje. Que tal mandar um carinho para saber como está? 💕',
-                style: TextStyle(fontSize: 13.5, color: Color(0xFF475569), height: 1.4),
-              )
-            else ...[
-              Text(
-                partner.moodLabel!,
-                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: AppTheme.primaryColor),
-              ),
-              if (partner.moodEnergy != null) ...[
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    const Text('Bateria: ', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
-                    for (int i = 1; i <= 5; i++)
-                      Icon(
-                        i <= partner.moodEnergy! ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-                        size: 17,
-                        color: i <= partner.moodEnergy! ? AppTheme.primaryColor : const Color(0xFFCBD5E1),
-                      ),
-                  ],
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Bloco Humor
+              const Text('Humor de Hoje', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: Color(0xFF94A3B8))),
+              const SizedBox(height: 4),
+              if (!hasToday)
+                const Text(
+                  'Ainda não atualizou o humor de hoje 💕',
+                  style: TextStyle(fontSize: 13.5, color: Color(0xFF475569)),
+                )
+              else ...[
+                Text(
+                  '${partner.moodEmoji ?? ""} ${partner.moodLabel!}',
+                  style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900, color: AppTheme.primaryColor),
                 ),
+                if (partner.moodEnergy != null) ...[
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      const Text('Bateria: ', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                      for (int i = 1; i <= 5; i++)
+                        Icon(
+                          i <= partner.moodEnergy! ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+                          size: 16,
+                          color: i <= partner.moodEnergy! ? AppTheme.primaryColor : const Color(0xFFCBD5E1),
+                        ),
+                    ],
+                  ),
+                ],
+                if (partner.moodNote != null && partner.moodNote!.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFF7F8),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: const Color(0xFFFFE4E6)),
+                    ),
+                    child: Text(
+                      '"${partner.moodNote}"',
+                      style: const TextStyle(fontSize: 13.5, fontStyle: FontStyle.italic, color: Color(0xFF1E293B)),
+                    ),
+                  ),
+                ],
               ],
-              if (partner.moodNote != null && partner.moodNote!.isNotEmpty) ...[
-                const SizedBox(height: 12),
+
+              const SizedBox(height: 16),
+              const Divider(height: 1),
+              const SizedBox(height: 14),
+
+              // Bloco Ouvindo / Assistindo Agora
+              const Text('Ouvindo / Assistindo Agora', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: Color(0xFF94A3B8))),
+              const SizedBox(height: 6),
+              if (!hasMedia)
+                const Text(
+                  'Nada compartilhado no momento 🎧🎬',
+                  style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+                )
+              else
                 Container(
-                  width: double.infinity,
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFFFF7F8),
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: const Color(0xFFFFE4E6)),
+                    gradient: LinearGradient(
+                      colors: isListening
+                          ? const [Color(0xFFECFDF5), Color(0xFFF0FDF4)]
+                          : const [Color(0xFFEFF6FF), Color(0xFFF5F3FF)],
+                    ),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                      color: isListening ? const Color(0xFFA7F3D0) : const Color(0xFFC7D2FE),
+                    ),
                   ),
-                  child: Text(
-                    '"${partner.moodNote}"',
-                    style: const TextStyle(fontSize: 14, fontStyle: FontStyle.italic, color: Color(0xFF1E293B)),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Text(isListening ? '🎧' : '🎬', style: const TextStyle(fontSize: 22)),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  isListening ? 'Ouvindo agora' : 'Assistindo agora',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w800,
+                                    color: isListening ? const Color(0xFF059669) : const Color(0xFF4F46E5),
+                                  ),
+                                ),
+                                Text(
+                                  partner.activityTitle!,
+                                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: Color(0xFF0F172A)),
+                                ),
+                                if (partner.activitySubtitle != null && partner.activitySubtitle!.isNotEmpty)
+                                  Text(
+                                    partner.activitySubtitle!,
+                                    style: const TextStyle(fontSize: 12, color: Color(0xFF475569)),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      if (partner.activityLink != null && partner.activityLink!.isNotEmpty) ...[
+                        const SizedBox(height: 10),
+                        SizedBox(
+                          width: double.infinity,
+                          child: OutlinedButton.icon(
+                            onPressed: () async {
+                              final raw = partner.activityLink!.trim();
+                              final uri = Uri.tryParse(raw.startsWith('http') ? raw : 'https://$raw');
+                              if (uri != null) {
+                                await launchUrl(uri, mode: LaunchMode.externalApplication);
+                              }
+                            },
+                            icon: const Icon(Icons.open_in_new, size: 16),
+                            label: Text(isListening ? 'Abrir Música ▶️' : 'Abrir Link ▶️'),
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                 ),
-              ],
-              if (partner.moodUpdatedAt != null) ...[
-                const SizedBox(height: 8),
-                Text(
-                  'Atualizado às ${DateFormat('HH:mm').format(partner.moodUpdatedAt!)}',
-                  style: const TextStyle(fontSize: 11, color: Color(0xFF94A3B8)),
-                ),
-              ],
             ],
-          ],
+          ),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Fechar')),
@@ -333,29 +567,34 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
             FilledButton.icon(
               onPressed: () async {
                 Navigator.pop(ctx);
+                final msg = hasMedia
+                    ? (isListening
+                        ? 'Vi que você tá ouvindo "${partner.activityTitle}" 🎧! Adorei, manda pra mim ou vamos ouvir juntos 💕'
+                        : 'Vi que você tá assistindo "${partner.activityTitle}" 🎬! Tá bom? Quero ver com você 💕')
+                    : 'Vi como você está hoje e vim te mandar um abraço bem apertado! Tô aqui com você ❤️';
                 await ref.read(firestoreServiceProvider).createReminder(
                       ReminderModel(
                         id: '',
                         coupleId: couple.code,
                         senderId: user.id,
                         senderName: user.nome,
-                        category: 'carinho',
-                        emoji: '🤗',
-                        message: 'Vi como você está hoje e vim te mandar um abraço bem apertado! Tô aqui com você ❤️',
+                        category: hasMedia ? 'musica' : 'carinho',
+                        emoji: hasMedia ? (isListening ? '🎧' : '🎬') : '🤗',
+                        message: msg,
                         createdAt: DateTime.now(),
                       ),
                     );
                 if (mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
                     const SnackBar(
-                      content: Text('🤗 Abraço apertado enviado no mural "Lembrei de Você"!'),
+                      content: Text('💕 Carinho enviado no mural "Lembrei de Você"!'),
                       backgroundColor: AppTheme.primaryColor,
                     ),
                   );
                 }
               },
               icon: const Icon(Icons.favorite, size: 16),
-              label: const Text('Mandar Abraço 🤗'),
+              label: Text(hasMedia ? 'Curtir Junto 💕' : 'Mandar Abraço 🤗'),
             ),
         ],
       ),
@@ -431,7 +670,7 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
                             const SizedBox(height: 2),
                             Text(
                               enabled
-                                  ? 'Alertas ativos para humor do dia, envelopes, Lembrei de Você, Pet, Pergunta do Dia e Datas!'
+                                  ? 'Alertas ativos para humor, ouvindo/assistindo, envelopes, Lembrei de Você, Pet, Quizzes e Datas!'
                                   : 'Ative para receber avisos quando seu amor interagir ou um envelope abrir!',
                               style: TextStyle(
                                 fontSize: 12,
@@ -478,7 +717,7 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
                     await ns.showLocalNotification(
                       id: 88888,
                       title: 'CASAL L&I ❤️ Notificações Ativas!',
-                      body: 'Tudo pronto! Você vai receber alertas de humor, envelopes, Pet, Pergunta do Dia e Match 🔔✨',
+                      body: 'Tudo pronto! Você vai receber alertas de humor, mídia, envelopes, Pet e Match 🔔✨',
                     );
                     if (ctx.mounted) {
                       ScaffoldMessenger.of(context).showSnackBar(
@@ -662,7 +901,6 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
     final pet = ref.watch(petProvider).valueOrNull;
     final questions = ref.watch(dailyQuestionsProvider).valueOrNull ?? [];
 
-    // Inicia watchers de notificações em tempo real
     if (couple != null && couple.code.isNotEmpty) {
       final ns = ref.read(notificationServiceProvider);
       final fs = ref.read(firestoreServiceProvider);
@@ -686,9 +924,9 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
 
     return Scaffold(
       appBar: PreferredSize(
-        preferredSize: const Size.fromHeight(62),
+        preferredSize: const Size.fromHeight(60),
         child: AppBar(
-          titleSpacing: 14,
+          titleSpacing: 12,
           title: Row(
             children: [
               Container(
@@ -697,9 +935,9 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
                   color: AppTheme.primaryColor.withOpacity(0.1),
                   borderRadius: BorderRadius.circular(11),
                 ),
-                child: const Icon(Icons.favorite, color: AppTheme.primaryColor, size: 19),
+                child: const Icon(Icons.favorite, color: AppTheme.primaryColor, size: 18),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 9),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -726,21 +964,32 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
               if (couple != null && partner == null)
                 TextButton.icon(
                   onPressed: () => _copyCoupleCode(couple.code),
-                  icon: const Icon(Icons.share, size: 14),
-                  label: Text(couple.code, style: const TextStyle(fontSize: 11.5)),
+                  icon: const Icon(Icons.share, size: 13),
+                  label: Text(couple.code, style: const TextStyle(fontSize: 11)),
                   style: TextButton.styleFrom(
                     backgroundColor: const Color(0xFFFFE4E6),
                     foregroundColor: AppTheme.primaryColor,
-                    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                   ),
                 ),
+              // Atalho direto para "Ouvindo / Assistindo agora"
+              IconButton(
+                icon: Icon(
+                  me?.activityType == 'assistindo' ? Icons.live_tv_rounded : Icons.headphones_rounded,
+                  color: me?.hasActiveMedia == true ? AppTheme.primaryColor : const Color(0xFF334155),
+                  size: 21,
+                ),
+                tooltip: 'Ouvindo / Assistindo agora',
+                onPressed: () => _openMyStatusSheet(me, initialTab: 1),
+              ),
               Stack(
                 children: [
                   IconButton(
                     icon: Icon(
                       _notificationsEnabled ? Icons.notifications_active_outlined : Icons.notifications_off_outlined,
                       color: _notificationsEnabled ? const Color(0xFF334155) : const Color(0xFFD97706),
+                      size: 22,
                     ),
                     tooltip: 'Notificações',
                     onPressed: _openNotificationsSheet,
@@ -750,15 +999,15 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
                       right: 10,
                       top: 10,
                       child: Container(
-                        width: 9,
-                        height: 9,
+                        width: 8,
+                        height: 8,
                         decoration: const BoxDecoration(color: Color(0xFFEF4444), shape: BoxShape.circle),
                       ),
                     ),
                 ],
               ),
               IconButton(
-                icon: const Icon(Icons.tune_rounded, color: Color(0xFF334155)),
+                icon: const Icon(Icons.tune_rounded, color: Color(0xFF334155), size: 22),
                 tooltip: 'Perfil e Casal',
                 onPressed: _openSettingsSheet,
               ),
@@ -768,17 +1017,17 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
       ),
       body: Column(
         children: [
-          // BARRA COMPACTA DE STATUS / HUMOR DO DIA DO CASAL
+          // BARRA COMPACTA DO CASAL: HUMOR DO DIA + OUVINDO/ASSISTINDO AGORA!
           Container(
             color: Colors.white,
             padding: const EdgeInsets.fromLTRB(12, 2, 12, 8),
             child: Row(
               children: [
-                // Meu humor de hoje
+                // Cartão Você (Humor + Mídia)
                 Expanded(
                   child: InkWell(
                     borderRadius: BorderRadius.circular(14),
-                    onTap: () => _openMoodPickerSheet(me),
+                    onTap: () => _openMyStatusSheet(me, initialTab: 0),
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
                       decoration: BoxDecoration(
@@ -786,19 +1035,48 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
                         borderRadius: BorderRadius.circular(14),
                         border: Border.all(color: const Color(0xFFE2E8F0)),
                       ),
-                      child: Row(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(me?.hasMoodToday == true ? (me!.moodEmoji ?? '💭') : '➕', style: const TextStyle(fontSize: 16)),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                const Text('Seu humor', style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700, color: Color(0xFF94A3B8))),
-                                Text(
-                                  me?.hasMoodToday == true ? me!.moodLabel! : 'Como você tá hoje?',
-                                  style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF1E293B)),
+                          Row(
+                            children: [
+                              Text(me?.hasMoodToday == true ? (me!.moodEmoji ?? '💭') : '➕', style: const TextStyle(fontSize: 15)),
+                              const SizedBox(width: 5),
+                              Expanded(
+                                child: Text(
+                                  me?.hasMoodToday == true ? me!.moodLabel! : 'Seu humor hoje',
+                                  style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: Color(0xFF1E293B)),
                                   overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 3),
+                          GestureDetector(
+                            onTap: () => _openMyStatusSheet(me, initialTab: 1),
+                            child: Row(
+                              children: [
+                                Text(
+                                  me?.hasActiveMedia == true
+                                      ? (me!.activityType == 'ouvindo' ? '🎧' : '🎬')
+                                      : '🎧',
+                                  style: const TextStyle(fontSize: 11),
+                                ),
+                                const SizedBox(width: 4),
+                                Expanded(
+                                  child: Text(
+                                    me?.hasActiveMedia == true
+                                        ? me!.activityTitle!
+                                        : 'Ouvindo / vendo...',
+                                    style: TextStyle(
+                                      fontSize: 10.5,
+                                      fontWeight: me?.hasActiveMedia == true ? FontWeight.w700 : FontWeight.w500,
+                                      color: me?.hasActiveMedia == true
+                                          ? const Color(0xFF059669)
+                                          : const Color(0xFF94A3B8),
+                                    ),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
                                 ),
                               ],
                             ),
@@ -809,11 +1087,11 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
                   ),
                 ),
                 const SizedBox(width: 8),
-                // Humor do meu amor
+                // Cartão Seu Amor (Humor + Mídia)
                 Expanded(
                   child: InkWell(
                     borderRadius: BorderRadius.circular(14),
-                    onTap: partner != null ? () => _openPartnerMoodDialog(partner) : null,
+                    onTap: partner != null ? () => _openPartnerStatusDialog(partner) : null,
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
                       decoration: BoxDecoration(
@@ -821,37 +1099,61 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
                         borderRadius: BorderRadius.circular(14),
                         border: Border.all(color: const Color(0xFFFECDD3)),
                       ),
-                      child: Row(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            partner == null
-                                ? '💌'
-                                : partner.hasMoodToday
-                                    ? (partner.moodEmoji ?? '💕')
-                                    : '💭',
-                            style: const TextStyle(fontSize: 16),
-                          ),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  partner != null ? partner.nome : 'Seu Amor',
-                                  style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700, color: Color(0xFFBE123C)),
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                                Text(
+                          Row(
+                            children: [
+                              Text(
+                                partner == null
+                                    ? '💌'
+                                    : partner.hasMoodToday
+                                        ? (partner.moodEmoji ?? '💕')
+                                        : '💭',
+                                style: const TextStyle(fontSize: 15),
+                              ),
+                              const SizedBox(width: 5),
+                              Expanded(
+                                child: Text(
                                   partner == null
-                                      ? 'Aguardando conectar'
+                                      ? 'Seu Amor'
                                       : partner.hasMoodToday
                                           ? partner.moodLabel!
-                                          : 'Sem status hoje',
-                                  style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF9F1239)),
+                                          : '${partner.nome}: sem humor',
+                                  style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: Color(0xFF9F1239)),
                                   overflow: TextOverflow.ellipsis,
                                 ),
-                              ],
-                            ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 3),
+                          Row(
+                            children: [
+                              Text(
+                                partner?.hasActiveMedia == true
+                                    ? (partner!.activityType == 'ouvindo' ? '🎧' : '🎬')
+                                    : '✨',
+                                style: const TextStyle(fontSize: 11),
+                              ),
+                              const SizedBox(width: 4),
+                              Expanded(
+                                child: Text(
+                                  partner == null
+                                      ? 'Aguardando conectar'
+                                      : partner.hasActiveMedia
+                                          ? partner.activityTitle!
+                                          : 'Nada tocando agora',
+                                  style: TextStyle(
+                                    fontSize: 10.5,
+                                    fontWeight: partner?.hasActiveMedia == true ? FontWeight.w700 : FontWeight.w500,
+                                    color: partner?.hasActiveMedia == true
+                                        ? const Color(0xFFBE123C)
+                                        : const Color(0xFF94A3B8),
+                                  ),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ],
                           ),
                         ],
                       ),

@@ -5,9 +5,10 @@ import 'package:intl/intl.dart';
 
 import '../../core/theme.dart';
 import '../../models/couple_event_model.dart';
-import '../../models/couple_quiz_model.dart';
 import '../../models/daily_question_model.dart';
 import '../../providers/providers.dart';
+import 'lovify_quiz_tab.dart';
+import 'question_jar_tab.dart';
 
 class TogetherScreen extends ConsumerStatefulWidget {
   const TogetherScreen({super.key});
@@ -23,7 +24,7 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 3, vsync: this);
+    _tabController = TabController(length: 4, vsync: this);
   }
 
   @override
@@ -40,15 +41,18 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen>
           color: Colors.white,
           child: TabBar(
             controller: _tabController,
+            isScrollable: false,
             labelColor: AppTheme.primaryColor,
             unselectedLabelColor: const Color(0xFF64748B),
             indicatorColor: AppTheme.primaryColor,
             indicatorWeight: 3,
-            labelStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5),
+            labelPadding: EdgeInsets.zero,
+            labelStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 11.5),
             tabs: const [
-              Tab(text: 'Pergunta ❓'),
-              Tab(text: 'Quiz 💘'),
-              Tab(text: 'Datas & Planos 🗓️'),
+              Tab(text: 'Hoje ❓'),
+              Tab(text: 'Pote 🏺'),
+              Tab(text: 'Quizzes 💘'),
+              Tab(text: 'Datas 🗓️'),
             ],
           ),
         ),
@@ -57,7 +61,8 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen>
             controller: _tabController,
             children: const [
               _DailyQuestionTab(),
-              _CoupleQuizTab(),
+              QuestionJarTab(),
+              LovifyQuizTab(),
               _DatesAndBucketTab(),
             ],
           ),
@@ -368,322 +373,6 @@ class _AnswerBubble extends StatelessWidget {
           Text(text, style: const TextStyle(fontSize: 14, height: 1.4, color: Color(0xFF1E293B))),
         ],
       ),
-    );
-  }
-}
-
-// ============================================================================
-// SUB-ABA 2: QUIZ DO CASAL (ESTILO PAIRED)
-// ============================================================================
-class _CoupleQuizTab extends ConsumerWidget {
-  const _CoupleQuizTab();
-
-  Future<void> _startPack(BuildContext context, WidgetRef ref, QuizPackTemplate pack) async {
-    final user = ref.read(currentUserProvider).valueOrNull;
-    final partner = ref.read(partnerProvider).valueOrNull;
-    final couple = ref.read(coupleProvider).valueOrNull;
-
-    if (user == null || couple == null || partner == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Conecte seu amor pelo código do casal para jogar o Quiz! 💕')),
-      );
-      return;
-    }
-
-    final id = await ref.read(firestoreServiceProvider).createQuiz(
-          CoupleQuizModel(
-            id: '',
-            coupleId: couple.code,
-            title: pack.title,
-            emoji: pack.emoji,
-            prompts: pack.prompts,
-            participants: [user.id, partner.id],
-            participantNames: {user.id: user.nome, partner.id: partner.nome},
-            createdAt: DateTime.now(),
-          ),
-        );
-
-    if (!context.mounted) return;
-    _openQuizRunner(
-      context,
-      ref,
-      CoupleQuizModel(
-        id: id,
-        coupleId: couple.code,
-        title: pack.title,
-        emoji: pack.emoji,
-        prompts: pack.prompts,
-        participants: [user.id, partner.id],
-        participantNames: {user.id: user.nome, partner.id: partner.nome},
-        createdAt: DateTime.now(),
-      ),
-    );
-  }
-
-  void _openQuizRunner(BuildContext context, WidgetRef ref, CoupleQuizModel quiz) {
-    final uid = ref.read(authUidProvider);
-    final user = ref.read(currentUserProvider).valueOrNull;
-    final chosen = <String>[];
-    int step = 0;
-
-    showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDlgState) {
-          final p1 = quiz.participants[0];
-          final p2 = quiz.participants[1];
-          final name1 = p1 == uid ? 'Eu (${quiz.participantNames[p1] ?? "Você"})' : (quiz.participantNames[p1] ?? 'Amor');
-          final name2 = p2 == uid ? 'Eu (${quiz.participantNames[p2] ?? "Você"})' : (quiz.participantNames[p2] ?? 'Amor');
-
-          Future<void> pick(String pickedUid) async {
-            HapticFeedback.lightImpact();
-            chosen.add(pickedUid);
-            if (step + 1 < quiz.prompts.length) {
-              setDlgState(() => step++);
-            } else {
-              await ref.read(firestoreServiceProvider).submitQuizResponses(
-                    quizId: quiz.id,
-                    coupleId: quiz.coupleId,
-                    uid: uid,
-                    userName: user?.nome ?? 'Você',
-                    answers: chosen,
-                  );
-              if (ctx.mounted) Navigator.pop(ctx);
-              if (context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('💘 Quiz enviado! +20 XP e +12 🪙 para o Pet!'),
-                    backgroundColor: AppTheme.primaryColor,
-                  ),
-                );
-              }
-            }
-          }
-
-          return AlertDialog(
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
-            title: Row(
-              children: [
-                Text(quiz.emoji, style: const TextStyle(fontSize: 22)),
-                const SizedBox(width: 8),
-                Expanded(child: Text(quiz.title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800))),
-              ],
-            ),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                LinearProgressIndicator(
-                  value: (step + 1) / quiz.prompts.length,
-                  color: AppTheme.primaryColor,
-                  backgroundColor: const Color(0xFFF1F5F9),
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  'Pergunta ${step + 1} de ${quiz.prompts.length}',
-                  style: const TextStyle(fontSize: 11.5, color: Color(0xFF94A3B8)),
-                ),
-                const SizedBox(height: 16),
-                Text(
-                  quiz.prompts[step],
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, height: 1.35),
-                ),
-                const SizedBox(height: 22),
-                FilledButton(
-                  onPressed: () => pick(p1),
-                  child: Text(name1),
-                ),
-                const SizedBox(height: 10),
-                FilledButton.tonal(
-                  onPressed: () => pick(p2),
-                  child: Text(name2),
-                ),
-              ],
-            ),
-            actions: [
-              TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')),
-            ],
-          );
-        },
-      ),
-    );
-  }
-
-  void _showQuizResults(BuildContext context, CoupleQuizModel quiz) {
-    final p1 = quiz.participants[0];
-    final p2 = quiz.participants[1];
-    final r1 = quiz.responses[p1] ?? [];
-    final r2 = quiz.responses[p2] ?? [];
-    final n1 = quiz.participantNames[p1] ?? 'Parceiro 1';
-    final n2 = quiz.participantNames[p2] ?? 'Parceiro 2';
-
-    showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
-        title: Column(
-          children: [
-            Text('${quiz.syncPercentage}% de Sintonia! 💘',
-                style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: AppTheme.primaryColor)),
-            const SizedBox(height: 4),
-            Text(quiz.title, style: const TextStyle(fontSize: 13, color: Color(0xFF64748B))),
-          ],
-        ),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              for (int i = 0; i < quiz.prompts.length; i++)
-                Container(
-                  margin: const EdgeInsets.only(bottom: 10),
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: (i < r1.length && i < r2.length && r1[i] == r2[i])
-                        ? const Color(0xFFECFDF5)
-                        : const Color(0xFFFFF7F8),
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(
-                      color: (i < r1.length && i < r2.length && r1[i] == r2[i])
-                          ? const Color(0xFFA7F3D0)
-                          : const Color(0xFFFECDD3),
-                    ),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(quiz.prompts[i], style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800)),
-                      const SizedBox(height: 6),
-                      Text(
-                        '$n1 votou: ${i < r1.length ? (quiz.participantNames[r1[i]] ?? "-") : "-"}',
-                        style: const TextStyle(fontSize: 12, color: Color(0xFF475569)),
-                      ),
-                      Text(
-                        '$n2 votou: ${i < r2.length ? (quiz.participantNames[r2[i]] ?? "-") : "-"}',
-                        style: const TextStyle(fontSize: 12, color: Color(0xFF475569)),
-                      ),
-                    ],
-                  ),
-                ),
-            ],
-          ),
-        ),
-        actions: [
-          FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('Fechar 💕')),
-        ],
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final uid = ref.watch(authUidProvider);
-    final quizzesAsync = ref.watch(quizzesProvider);
-
-    return quizzesAsync.when(
-      loading: () => const Center(child: CircularProgressIndicator()),
-      error: (e, _) => Center(child: Text('Erro: $e')),
-      data: (list) {
-        return ListView(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 32),
-          children: [
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [Color(0xFFFDF2F8), Color(0xFFFAF5FF)],
-                ),
-                borderRadius: BorderRadius.circular(22),
-                border: Border.all(color: const Color(0xFFFBCFE8)),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Iniciar Nova Rodada de Quiz 💘',
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: Color(0xFF9D174D)),
-                  ),
-                  const SizedBox(height: 4),
-                  const Text(
-                    'Descubra se vocês têm a mesma opinião! Cada rodada dá +20 XP e +12 🪙 no Pet.',
-                    style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
-                  ),
-                  const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: CoupleQuizBank.packs.map((pack) {
-                      return ActionChip(
-                        avatar: Text(pack.emoji),
-                        label: Text(pack.title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
-                        backgroundColor: Colors.white,
-                        onPressed: () => _startPack(context, ref, pack),
-                      );
-                    }).toList(),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 18),
-            const Text(
-              'Rodadas do Casal',
-              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
-            ),
-            const SizedBox(height: 8),
-            if (list.isEmpty)
-              const Card(
-                child: Padding(
-                  padding: EdgeInsets.all(18),
-                  child: Text(
-                    'Escolha um tema acima para jogar o primeiro Quiz de sintonia com seu amor! 😂💕',
-                    style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
-                  ),
-                ),
-              )
-            else
-              for (final q in list)
-                Card(
-                  margin: const EdgeInsets.only(bottom: 10),
-                  child: ListTile(
-                    leading: CircleAvatar(
-                      backgroundColor: const Color(0xFFFFF1F2),
-                      child: Text(q.emoji, style: const TextStyle(fontSize: 20)),
-                    ),
-                    title: Text(q.title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
-                    subtitle: Text(
-                      q.isComplete
-                          ? '✨ Sintonia: ${q.syncPercentage}% (${q.matchesCount}/${q.prompts.length}) — toque para ver!'
-                          : q.hasCompleted(uid)
-                              ? '⏳ Você já respondeu! Aguardando seu amor...'
-                              : '🔥 Sua vez de responder!',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: q.isComplete
-                            ? const Color(0xFF059669)
-                            : q.hasCompleted(uid)
-                                ? const Color(0xFFD97706)
-                                : AppTheme.primaryColor,
-                      ),
-                    ),
-                    trailing: IconButton(
-                      icon: const Icon(Icons.delete_outline, size: 18, color: Color(0xFF94A3B8)),
-                      onPressed: () => ref.read(firestoreServiceProvider).deleteQuiz(q.id),
-                    ),
-                    onTap: () {
-                      if (q.isComplete) {
-                        _showQuizResults(context, q);
-                      } else if (!q.hasCompleted(uid)) {
-                        _openQuizRunner(context, ref, q);
-                      }
-                    },
-                  ),
-                ),
-          ],
-        );
-      },
     );
   }
 }

@@ -9,6 +9,7 @@ class Collections {
   static const coupleQuizzes = 'couple_quizzes';
   static const coupleEvents = 'couple_events';
   static const bucketItems = 'bucket_items';
+  static const customQuestions = 'custom_questions';
 }
 
 enum CapsuleStatus { bloqueado, disponivel, lido }
