@@ -36,10 +36,31 @@ Um espaço íntimo e seguro para o casal com **Cápsula do Tempo (Envelopes Secr
    - Novo aviso local em **1h quando o pet precisa de cuidado**
      (fome/higiene/energia baixas), cancelado sozinho quando os status
      se recuperam.
-   - Novas **Cloud Functions** em `functions/` (não implantadas ainda —
-     veja `functions/README.md`): enviam push (FCM) para o parceiro
-     mesmo com o app fechado, quando há novo "Lembrei de Você",
-     envelope, decisão para votar, Match concluído ou cuidado com o pet.
+   - Novas **Cloud Functions** em `functions/` (não implantadas ainda — o
+     deploy exige faturamento do Google Cloud, hoje bloqueado com o erro
+     `OR_BACR2_59`; veja `functions/README.md`): enviam push (FCM) para
+     o parceiro mesmo com o app fechado, quando há novo "Lembrei de
+     Você", envelope, decisão para votar, Match concluído ou cuidado com
+     o pet.
+   - **🔔 Push Poller — rota ativa de push, sem faturamento:** como as
+     Cloud Functions não podem ser implantadas, o push com o app fechado
+     é feito por um script que roda no GitHub Actions a cada 5 minutos
+     (`.github/workflows/push-poller.yml` + `.github/scripts/push-poller.mjs`,
+     Node 20, sem dependências). Ele lê os eventos novos no Firestore
+     (reminders, capsules, matches, pets), descobre o outro parceiro e
+     envia o FCM para o token salvo em `users/{uid}.fcm_token`, com os
+     mesmos títulos e textos das Cloud Functions. O estado do que já foi
+     enviado fica em `push_state/last_seen` (a primeira execução só cria
+     a linha de base e não envia nada antigo). **Para ativar (uma vez
+     só):** 1) no console do Firebase, com a conta dona do projeto
+     (casal-fe207), vá em **Project settings → Service accounts →
+     Generate new private key** e baixe o JSON; 2) no GitHub, em
+     **Settings → Secrets and variables → Actions → New repository
+     secret**, crie o segredo **`FIREBASE_SERVICE_ACCOUNT`** e cole o
+     JSON inteiro; 3) em **Actions → Push Poller → Run workflow** para
+     testar. **Atenção:** o push chega com até **~5 minutos de atraso**
+     (é polling, não instantâneo) e os dois parceiros precisam ter
+     aberto o app v2.2 ao menos uma vez para o token FCM estar salvo.
 3. **📦 APK otimizado por ABI:** o build agora gera um APK por arquitetura
    (`--split-per-abi`, bem menor que o APK "gordo" único), com ofuscação
    (`--obfuscate`), remoção de ícones sem uso (`--tree-shake-icons`) e
