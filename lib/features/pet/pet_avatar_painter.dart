@@ -31,6 +31,8 @@ class PetAvatarPainter extends CustomPainter {
     final giggleTilt = interactionMode == 'laughing' ? sin(breathValue * 8 * pi) * 0.08 : 0.0;
     final cy = size.height * 0.56 + breathOffset;
     final scale = min(size.width, size.height) / 215.0;
+    // Bolinha: pandinha redondinha estilo a referência (corpo e cabeça fundidos numa esfera).
+    final isPanda = species == PetSpecies.pandinha;
 
     canvas.save();
     canvas.translate(cx, cy);
@@ -107,40 +109,64 @@ class PetAvatarPainter extends CustomPainter {
     // 2. Rabinho animado atrás do corpo!
     _drawTail(canvas, furMain, furShadow, outlineColor);
 
-    // 3. Corpinho estilo Talking Tom fofo (em forma de pêra com degradê 3D)
-    final bodyPath = Path()
-      ..moveTo(-36, 4)
-      ..cubicTo(-48, 34, -44, 70, 0, 72)
-      ..cubicTo(44, 70, 48, 34, 36, 4)
-      ..close();
+    // 3. Corpinho: pandinha é uma bolota única (cabeça + corpo fundidos numa esfera fofa);
+    // as outras espécies mantêm o corpinho em forma de pêra estilo Talking Tom.
+    if (isPanda) {
+      final bodyGrad = Paint()
+        ..shader = RadialGradient(
+          center: const Alignment(-0.25, -0.35),
+          radius: 0.95,
+          colors: [furLight, furMain, furShadow],
+        ).createShader(const Rect.fromLTWH(-66, -58, 132, 132));
+      canvas.drawCircle(const Offset(0, 8), 66, bodyGrad);
+      canvas.drawCircle(
+        const Offset(0, 8),
+        66,
+        Paint()
+          ..color = outlineColor
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.8,
+      );
+    } else {
+      final bodyPath = Path()
+        ..moveTo(-36, 4)
+        ..cubicTo(-48, 34, -44, 70, 0, 72)
+        ..cubicTo(44, 70, 48, 34, 36, 4)
+        ..close();
 
-    final bodyGrad = Paint()
-      ..shader = RadialGradient(
-        center: const Alignment(-0.25, -0.3),
-        radius: 0.9,
-        colors: [furLight, furMain, furShadow],
-      ).createShader(const Rect.fromLTWH(-48, 0, 96, 75));
+      final bodyGrad = Paint()
+        ..shader = RadialGradient(
+          center: const Alignment(-0.25, -0.3),
+          radius: 0.9,
+          colors: [furLight, furMain, furShadow],
+        ).createShader(const Rect.fromLTWH(-48, 0, 96, 75));
 
-    canvas.drawPath(bodyPath, bodyGrad);
-    canvas.drawPath(bodyPath, stroke);
+      canvas.drawPath(bodyPath, bodyGrad);
+      canvas.drawPath(bodyPath, stroke);
 
-    // Barriguinha fofinha
-    canvas.drawOval(
-      Rect.fromCenter(center: const Offset(0, 42), width: 48, height: 42),
-      Paint()..color = bellyColor,
-    );
+      // Barriguinha fofinha
+      canvas.drawOval(
+        Rect.fromCenter(center: const Offset(0, 42), width: 48, height: 42),
+        Paint()..color = bellyColor,
+      );
+    }
 
     // 4. Patinhas de baixo sentadinhas com almofadinhas rosadas!
     final footColor = species == PetSpecies.pandinha ? const Color(0xFF1E293B) : furMain;
     _drawFoot(canvas, const Offset(-26, 68), footColor, stroke);
     _drawFoot(canvas, const Offset(26, 68), footColor, stroke);
 
-    // 5. Bracinhos que se mexem (levantam quando ri/pula!)
-    final armLift = (interactionMode == 'laughing' || moodKey == 'radiante')
-        ? -0.65 + sin(breathValue * 6 * pi) * 0.18
-        : sin(breathValue * 2 * pi) * 0.08;
-    _drawArm(canvas, const Offset(-38, 26), armLift, true, footColor, stroke);
-    _drawArm(canvas, const Offset(38, 26), -armLift, false, footColor, stroke);
+    // 5. Bracinhos que se mexem (levantam quando ri/pula!) — a pandinha bolinha tem as
+    // patinhas pretas juntinhas na frente, como na referência, em vez de bracinhos laterais.
+    if (isPanda) {
+      _drawPandaFrontPaws(canvas, stroke);
+    } else {
+      final armLift = (interactionMode == 'laughing' || moodKey == 'radiante')
+          ? -0.65 + sin(breathValue * 6 * pi) * 0.18
+          : sin(breathValue * 2 * pi) * 0.08;
+      _drawArm(canvas, const Offset(-38, 26), armLift, true, footColor, stroke);
+      _drawArm(canvas, const Offset(38, 26), -armLift, false, footColor, stroke);
+    }
 
     // Cachecol no pescocinho (se equipado!)
     if (accessory == PetAccessory.cachecol) {
@@ -150,24 +176,28 @@ class PetAvatarPainter extends CustomPainter {
     // 6. Orelhinhas (atrás da cabeça)
     _drawEars(canvas, earOuter, earInner, stroke);
 
-    // 7. Cabeça grande estilo Talking Tom (bochechinhas cheias + degradê 3D)
-    final headPath = Path()
-      ..moveTo(0, -68)
-      ..cubicTo(42, -68, 56, -42, 54, -14)
-      ..cubicTo(56, 8, 36, 20, 0, 20)
-      ..cubicTo(-36, 20, -56, 8, -54, -14)
-      ..cubicTo(-56, -42, -42, -68, 0, -68)
-      ..close();
+    // 7. Cabeça grande estilo Talking Tom (bochechinhas cheias + degradê 3D).
+    // Na pandinha bolinha a cabeça já é o próprio corpo redondo, então não há
+    // contorno de cabeça separado (evita uma linha cortando a esfera).
+    if (!isPanda) {
+      final headPath = Path()
+        ..moveTo(0, -68)
+        ..cubicTo(42, -68, 56, -42, 54, -14)
+        ..cubicTo(56, 8, 36, 20, 0, 20)
+        ..cubicTo(-36, 20, -56, 8, -54, -14)
+        ..cubicTo(-56, -42, -42, -68, 0, -68)
+        ..close();
 
-    final headGrad = Paint()
-      ..shader = RadialGradient(
-        center: const Alignment(-0.25, -0.45),
-        radius: 0.95,
-        colors: [furLight, furMain, furShadow],
-      ).createShader(const Rect.fromLTWH(-58, -70, 116, 94));
+      final headGrad = Paint()
+        ..shader = RadialGradient(
+          center: const Alignment(-0.25, -0.45),
+          radius: 0.95,
+          colors: [furLight, furMain, furShadow],
+        ).createShader(const Rect.fromLTWH(-58, -70, 116, 94));
 
-    canvas.drawPath(headPath, headGrad);
-    canvas.drawPath(headPath, stroke);
+      canvas.drawPath(headPath, headGrad);
+      canvas.drawPath(headPath, stroke);
+    }
 
     // Detalhes da testa / panda
     if (species == PetSpecies.gatinho) {
@@ -180,29 +210,40 @@ class PetAvatarPainter extends CustomPainter {
       canvas.drawLine(const Offset(-12, -59), const Offset(-9, -49), stripe);
       canvas.drawLine(const Offset(12, -59), const Offset(9, -49), stripe);
     } else if (species == PetSpecies.pandinha) {
+      // Manchas pretas grandes e ovais ao redor dos olhos, como na referência.
       final patch = Paint()..color = const Color(0xFF1E293B);
       canvas.save();
-      canvas.translate(-22, -24);
-      canvas.rotate(-0.22);
-      canvas.drawOval(Rect.fromCenter(center: Offset.zero, width: 30, height: 24), patch);
+      canvas.translate(-24, -24);
+      canvas.rotate(-0.30);
+      canvas.drawOval(Rect.fromCenter(center: Offset.zero, width: 34, height: 42), patch);
       canvas.restore();
       canvas.save();
-      canvas.translate(22, -24);
-      canvas.rotate(0.22);
-      canvas.drawOval(Rect.fromCenter(center: Offset.zero, width: 30, height: 24), patch);
+      canvas.translate(24, -24);
+      canvas.rotate(0.30);
+      canvas.drawOval(Rect.fromCenter(center: Offset.zero, width: 34, height: 42), patch);
       canvas.restore();
     }
 
-    // 8. Focinho claro fofinho (muzzle) + Bochechas rosadas
-    canvas.drawOval(
-      Rect.fromCenter(center: const Offset(0, -2), width: 42, height: 26),
-      Paint()..color = bellyColor,
-    );
+    // 8. Focinho claro fofinho (muzzle) + Bochechas rosadas.
+    // A pandinha bolinha não tem focinho claro: o rostinho é a própria esfera branca.
+    if (!isPanda) {
+      canvas.drawOval(
+        Rect.fromCenter(center: const Offset(0, -2), width: 42, height: 26),
+        Paint()..color = bellyColor,
+      );
+    }
 
-    final blushOpacity = (moodKey == 'radiante' || interactionMode == 'purring') ? 0.65 : 0.38;
+    // Bochechas rosadas fortes na pandinha, como na referência.
+    final blushOpacity = isPanda
+        ? 0.62
+        : (moodKey == 'radiante' || interactionMode == 'purring')
+            ? 0.65
+            : 0.38;
     final blush = Paint()..color = const Color(0xFFFF6B8B).withOpacity(blushOpacity);
-    canvas.drawOval(Rect.fromCenter(center: const Offset(-34, -6), width: 17, height: 10), blush);
-    canvas.drawOval(Rect.fromCenter(center: const Offset(34, -6), width: 17, height: 10), blush);
+    final blushW = isPanda ? 22.0 : 17.0;
+    final blushH = isPanda ? 12.0 : 10.0;
+    canvas.drawOval(Rect.fromCenter(center: Offset(-36, -6), width: blushW, height: blushH), blush);
+    canvas.drawOval(Rect.fromCenter(center: Offset(36, -6), width: blushW, height: blushH), blush);
 
     // 9. Olhos expressivos 3D estilo Tom Cat + Sobrancelhas + Boca
     _drawExpressiveFace(canvas, irisColor, outlineColor);
@@ -242,10 +283,13 @@ class PetAvatarPainter extends CustomPainter {
     final wag = sin(breathValue * wagSpeed) * 14;
 
     if (species == PetSpecies.coelhinho || species == PetSpecies.pandinha) {
-      // Rabinho pompom redondinho
-      canvas.drawCircle(Offset(42, 54 + wag * 0.2), 11, Paint()..color = Colors.white);
+      // Rabinho pompom redondinho — na pandinha bolinha ele fica mais para fora,
+      // senão a esfera o esconderia.
+      final pomX = species == PetSpecies.pandinha ? 56.0 : 42.0;
+      final pomY = species == PetSpecies.pandinha ? 48.0 : 54.0;
+      canvas.drawCircle(Offset(pomX, pomY + wag * 0.2), 11, Paint()..color = Colors.white);
       canvas.drawCircle(
-        Offset(42, 54 + wag * 0.2),
+        Offset(pomX, pomY + wag * 0.2),
         11,
         Paint()
           ..color = outline
@@ -287,6 +331,20 @@ class PetAvatarPainter extends CustomPainter {
     canvas.drawCircle(center + const Offset(-5.5, -2.5), 2.2, pad);
     canvas.drawCircle(center + const Offset(0, -4), 2.2, pad);
     canvas.drawCircle(center + const Offset(5.5, -2.5), 2.2, pad);
+  }
+
+  void _drawPandaFrontPaws(Canvas canvas, Paint stroke) {
+    // Patinhas pretas arredondadas e juntinhas na frente da bolota, como na referência.
+    final pawPaint = Paint()..color = const Color(0xFF1E293B);
+    for (final side in [-1.0, 1.0]) {
+      canvas.save();
+      canvas.translate(side * 15, 48);
+      canvas.rotate(side * 0.18);
+      canvas.drawOval(Rect.fromCenter(center: Offset.zero, width: 19, height: 25), pawPaint);
+      canvas.drawOval(Rect.fromCenter(center: Offset.zero, width: 19, height: 25), stroke);
+      canvas.drawCircle(const Offset(-2, -6), 2.2, Paint()..color = Colors.white.withOpacity(0.35));
+      canvas.restore();
+    }
   }
 
   void _drawArm(Canvas canvas, Offset pivot, double angle, bool isLeft, Color color, Paint stroke) {
@@ -359,10 +417,11 @@ class PetAvatarPainter extends CustomPainter {
       canvas.drawRRect(right, stroke);
       canvas.restore();
     } else if (species == PetSpecies.pandinha) {
-      canvas.drawCircle(const Offset(-38, -62), 18, outerPaint);
-      canvas.drawCircle(const Offset(-38, -62), 18, stroke);
-      canvas.drawCircle(const Offset(38, -62), 18, outerPaint);
-      canvas.drawCircle(const Offset(38, -62), 18, stroke);
+      // Orelhas pretas redondas e grandes no topo da bolota, como na referência.
+      canvas.drawCircle(const Offset(-40, -58), 20, outerPaint);
+      canvas.drawCircle(const Offset(-40, -58), 20, stroke);
+      canvas.drawCircle(const Offset(40, -58), 20, outerPaint);
+      canvas.drawCircle(const Offset(40, -58), 20, stroke);
     } else {
       canvas.save();
       canvas.translate(-22, -62);
@@ -438,8 +497,10 @@ class PetAvatarPainter extends CustomPainter {
       _draw3DEye(canvas, const Offset(21, -25), irisColor, outlineColor);
     }
 
-    // 2. SOBRANCELHAS EXPRESSIVAS
-    if (moodKey == 'faminto' || moodKey == 'carente' || moodKey == 'sujinho' || moodKey == 'cansado') {
+    // 2. SOBRANCELHAS EXPRESSIVAS (a pandinha bolinha não tem sobrancelhas na referência)
+    if (species == PetSpecies.pandinha) {
+      // sem sobrancelhas
+    } else if (moodKey == 'faminto' || moodKey == 'carente' || moodKey == 'sujinho' || moodKey == 'cansado') {
       canvas.drawLine(const Offset(-30, -40), const Offset(-14, -44), linePaint);
       canvas.drawLine(const Offset(14, -44), const Offset(30, -40), linePaint);
     } else if (moodKey != 'dormindo') {
@@ -497,6 +558,18 @@ class PetAvatarPainter extends CustomPainter {
   }
 
   void _draw3DEye(Canvas canvas, Offset center, Color irisColor, Color outline) {
+    if (species == PetSpecies.pandinha) {
+      // Olhos enormes e escuros da pandinha bolinha, com brilho duplo, sem esclera
+      // branca — ficam dentro da mancha preta, como na referência.
+      canvas.drawOval(
+        Rect.fromCenter(center: center, width: 21, height: 28),
+        Paint()..color = const Color(0xFF171717),
+      );
+      canvas.drawCircle(center + const Offset(-4.5, -6), 4.6, Paint()..color = Colors.white);
+      canvas.drawCircle(center + const Offset(4.5, 6.5), 2.0, Paint()..color = Colors.white);
+      return;
+    }
+
     // Esclera branca oval
     canvas.drawOval(Rect.fromCenter(center: center, width: 22, height: 25), Paint()..color = Colors.white);
     canvas.drawOval(
@@ -537,6 +610,19 @@ class PetAvatarPainter extends CustomPainter {
   }
 
   void _drawHeadAccessory(Canvas canvas) {
+    // Na pandinha bolinha o topo da esfera fica ~10px abaixo do topo da cabeça
+    // das outras espécies: desce os acessórios para assentarem na bolota.
+    if (species == PetSpecies.pandinha) {
+      canvas.save();
+      canvas.translate(0, 10);
+      _drawHeadAccessoryInner(canvas);
+      canvas.restore();
+      return;
+    }
+    _drawHeadAccessoryInner(canvas);
+  }
+
+  void _drawHeadAccessoryInner(Canvas canvas) {
     switch (accessory) {
       case PetAccessory.nenhum:
       case PetAccessory.cachecol:
