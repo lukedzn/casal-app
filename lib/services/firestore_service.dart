@@ -10,14 +10,22 @@ import '../models/couple_quiz_model.dart';
 import '../models/custom_question_model.dart';
 import '../models/daily_question_model.dart';
 import '../models/match_model.dart';
+import '../models/pet_ai_message_model.dart';
 import '../models/pet_model.dart';
 import '../models/reminder_model.dart';
 import '../models/user_model.dart';
+import 'pet_ai_service.dart';
 
 class FirestoreService {
   FirestoreService([FirebaseFirestore? db]) : _db = db ?? FirebaseFirestore.instance;
 
   final FirebaseFirestore _db;
+
+  /// Guarda anti-farm da recompensa do chat com o Pet IA (só nesta
+  /// sessão do app): +5 XP / +2 moedas no máximo 1x por minuto.
+  DateTime? _lastAiRewardAt;
+
+  final PetAiService _petAi = const PetAiService();
 
   CollectionReference<Map<String, dynamic>> get _users => _db.collection(Collections.users);
   CollectionReference<Map<String, dynamic>> get _couples => _db.collection(Collections.couples);
@@ -415,6 +423,81 @@ class FirestoreService {
       );
       tx.set(ref, updated.toMap());
     });
+  }
+
+  // ---------------- PET IA — CHAT COM O BICHINHO ----------------
+  /// Histórico do chat com o Pet IA (compartilhado pelo casal).
+  Stream<List<PetAiMessageModel>> streamPetAiMessages(String coupleId) {
+    if (coupleId.isEmpty) return Stream.value([]);
+    return _pets
+        .doc(coupleId)
+        .collection('ai_messages')
+        .orderBy('timestamp')
+        .limit(100)
+        .snapshots()
+        .map((q) => q.docs
+            .map((d) => PetAiMessageModel.fromMap(d.id, d.data()))
+            .toList());
+  }
+
+  /// Salva a mensagem do usuário, gera a resposta do Pet IA (offline,
+  /// via [PetAiService]) e a salva em seguida. Concede +5 XP / +2
+  /// moedas no máximo 1x por minuto (guarda em memória, nesta sessão).
+  Future<PetAiReply> sendPetAiMessage({
+    required String coupleId,
+    required String uid,
+    required String userName,
+    required String text,
+  }) async {
+    final cleanText = text.trim();
+    if (cleanText.isEmpty) {
+      throw Exception('Escreva uma mensagem para o bichinho primeiro!');
+    }
+
+    final petSnap = await _pets.doc(coupleId).get();
+    final pet = petSnap.exists
+        ? PetModel.fromMap(petSnap.id, petSnap.data()!)
+        : PetModel.initial(coupleId);
+
+    final reply = _petAi.reply(pet: pet, userName: userName, userText: cleanText);
+    final now = DateTime.now();
+    final messages = _pets.doc(coupleId).collection('ai_messages');
+
+    await messages.add(PetAiMessageModel(
+      id: '',
+      role: 'user',
+      text: cleanText,
+      byName: userName,
+      timestamp: now,
+    ).toMap());
+    await messages.add(PetAiMessageModel(
+      id: '',
+      role: 'pet',
+      text: reply.text,
+      byName: pet.name,
+      suggestedAction: reply.suggestedAction,
+      timestamp: now.add(const Duration(milliseconds: 1)),
+    ).toMap());
+
+    final lastReward = _lastAiRewardAt;
+    if (lastReward == null || now.difference(lastReward).inMinutes >= 1) {
+      _lastAiRewardAt = now;
+      try {
+        await grantPetReward(
+          coupleId: coupleId,
+          xp: 5,
+          coins: 2,
+          byName: pet.name,
+          reason: 'conversou com ${pet.name} 🤖',
+          emoji: '🤖',
+        );
+      } catch (_) {
+        // A conversa já foi salva; a recompensa é bônus e não pode
+        // quebrar o chat se a transação falhar.
+      }
+    }
+
+    return reply;
   }
 
   // ---------------- LEMBREI DE VOCÊ (REMINDERS) ----------------

@@ -25,6 +25,7 @@ class NotificationService {
 
   static const int _dailyReminderId = 90001;
   static const int _petCareReminderId = 90002;
+  static const int _petCareCheckId = 90003;
   static const String _prefDailyEnabled = 'daily_reminder_enabled';
 
   final FlutterLocalNotificationsPlugin _plugin = FlutterLocalNotificationsPlugin();
@@ -59,9 +60,53 @@ class NotificationService {
 
   bool get isPermissionGranted => _permissionGranted;
 
+  /// Descobre o fuso horário do aparelho e o define como local do
+  /// pacote `timezone`. Sem isso, `tz.local` é UTC e um lembrete
+  /// marcado para as 20h disparava às 17h no Brasil (-03).
+  /// `DateTime.now().timeZoneName` no Android costuma vir como
+  /// "BRT" ou "-03:00", por isso o mapa de offsets mais comuns.
+  void _initLocalTimezone() {
+    try {
+      final name = DateTime.now().timeZoneName;
+      tz.Location? location;
+      try {
+        location = tz.getLocation(name);
+      } catch (_) {
+        location = null;
+      }
+      location ??= switch (DateTime.now().timeZoneOffset.inHours) {
+        -5 => tz.getLocation('America/Lima'),
+        -4 => tz.getLocation('America/Manaus'),
+        -3 => tz.getLocation('America/Sao_Paulo'),
+        -2 => tz.getLocation('America/Noronha'),
+        0 => tz.getLocation('Europe/London'),
+        1 => tz.getLocation('Europe/Lisbon'),
+        _ => null,
+      };
+      if (location != null) tz.setLocalLocation(location);
+    } catch (e) {
+      debugPrint('Não foi possível definir o fuso local: $e');
+    }
+  }
+
+  /// Constrói um horário agendado no fuso LOCAL do aparelho, a partir
+  /// dos campos de parede (ano/mês/dia/hora) de um DateTime local.
+  /// "20h" passa a significar 20h no relógio do usuário — inclusive
+  /// nos lembretes diários com `matchDateTimeComponents`.
+  tz.TZDateTime _toLocalTz(DateTime date) => tz.TZDateTime(
+        tz.local,
+        date.year,
+        date.month,
+        date.day,
+        date.hour,
+        date.minute,
+        date.second,
+      );
+
   Future<bool> init(String uid, FirestoreService fs) async {
     if (!_initialized) {
       tz.initializeTimeZones();
+      _initLocalTimezone();
 
       const androidInit = AndroidInitializationSettings('@mipmap/ic_launcher');
       const initSettings = InitializationSettings(android: androidInit);
@@ -182,6 +227,18 @@ class NotificationService {
     }
   }
 
+  /// Aviso de nova versão do app (id fixo 90004 — mesmo valor de
+  /// UpdateService.updateNotificationId; literal aqui para evitar
+  /// import circular entre os dois serviços).
+  Future<void> showUpdateNotification(String latestVersion) async {
+    await showLocalNotification(
+      id: 90004,
+      title: 'Nova versão do CASAL L&I disponível 💕',
+      body:
+          'A versão $latestVersion já está pronta! Atualize para receber as novidades do app. ❤️',
+    );
+  }
+
   Future<void> scheduleNotification({
     required int id,
     required String title,
@@ -191,7 +248,7 @@ class NotificationService {
     if (!_initialized) return;
     if (!scheduledDate.isAfter(DateTime.now())) return;
     try {
-      final tzDate = tz.TZDateTime.from(scheduledDate.toUtc(), tz.UTC);
+      final tzDate = _toLocalTz(scheduledDate);
       await _plugin.zonedSchedule(
         id,
         title,
@@ -205,6 +262,40 @@ class NotificationService {
     } catch (e) {
       debugPrint('Erro ao agendar notificação: $e');
     }
+  }
+
+  Future<void> cancelNotification(int id) async {
+    if (!_initialized) return;
+    try {
+      await _plugin.cancel(id);
+    } catch (_) {}
+  }
+
+  /// Lembrete do pet quando ele precisa de cuidado: agenda um aviso
+  /// local para daqui a 1h se algum status estiver baixo e cancela o
+  /// aviso quando os status se recuperarem.
+  Future<void> schedulePetCareCheck(PetModel pet) async {
+    if (!_initialized) return;
+    try {
+      if (!pet.needsAttention) {
+        await _plugin.cancel(_petCareCheckId);
+        return;
+      }
+      final lowest = [
+        ('fome', pet.currentHunger),
+        ('carinho', pet.currentHappiness),
+        ('higiene', pet.currentHygiene),
+        ('energia', pet.currentEnergy),
+      ]..sort((a, b) => a.$2.compareTo(b.$2));
+      final need = lowest.first.$1;
+      await _plugin.cancel(_petCareCheckId);
+      await scheduleNotification(
+        id: _petCareCheckId,
+        title: '🐾 ${pet.name} precisa de você!',
+        body: 'O bichinho de vocês está precisando de $need. Abre o CASAL L&I e dá um carinho nele 💕',
+        scheduledDate: DateTime.now().add(const Duration(hours: 1)),
+      );
+    } catch (_) {}
   }
 
   Future<void> schedulePetCareReminder(String petName) async {
@@ -235,7 +326,7 @@ class NotificationService {
         next20h = next20h.add(const Duration(days: 1));
       }
 
-      final tzDate = tz.TZDateTime.from(next20h.toUtc(), tz.UTC);
+      final tzDate = _toLocalTz(next20h);
       await _plugin.zonedSchedule(
         _dailyReminderId,
         'CASAL L&I 💕 Hora do carinho!',
@@ -420,6 +511,9 @@ class NotificationService {
       if (actionAt != null) {
         _lastSeenPetActionAt = actionAt;
       }
+      // Aviso local em 1h se o pet estiver precisando de cuidado;
+      // cancela o aviso se os status já se recuperaram.
+      schedulePetCareCheck(pet);
       _petBootstrapped = true;
     });
 

@@ -1,0 +1,16 @@
+{
+  "name": "casal-li-functions",
+  "description": "Push notifications do CASAL L&I: avisa o parceiro quando há novidade, mesmo com o app fechado.",
+  "private": true,
+  "main": "index.js",
+  "engines": {
+    "node": "20"
+  },
+  "scripts": {
+    "deploy": "firebase deploy --only functions"
+  },
+  "dependencies": {
+    "firebase-admin": "^12.6.0",
+    "firebase-functions": "^5.1.0"
+  }
+}

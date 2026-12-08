@@ -38,6 +38,9 @@ jobs:
             cp -rf assets/res/* android/app/src/main/res/
           fi
 
+      - name: Otimizar APK de Release (minify + shrinkResources)
+        run: python3 .github/scripts/patch_minify.py
+
       - name: Configurar assinatura fixa de Release (atualização direta sem desinstalar)
         env:
           KEYSTORE_B64: ${{ secrets.CASAL_KEYSTORE_BASE64 }}
@@ -83,14 +86,18 @@ jobs:
 
       - run: flutter pub get
       - run: flutter analyze lib --no-fatal-infos --no-fatal-warnings
-      - run: flutter build apk --release --build-number=$((10 + ${{ github.run_number }}))
+      # APK por ABI (um APK menor por arquitetura) + ofuscação + ícones sem uso removidos.
+      - run: flutter build apk --release --split-per-abi --obfuscate --split-debug-info=build/debug-info --tree-shake-icons --build-number=$((11 + ${{ github.run_number }}))
 
-      - name: Renomear APK para CASAL_L_I.apk e validar assinatura
+      - name: Listar APKs gerados e validar assinatura
         run: |
-          cp build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/CASAL_L_I.apk
-          keytool -printcert -jarfile build/app/outputs/flutter-apk/CASAL_L_I.apk | head -n 12
+          ls -lh build/app/outputs/flutter-apk/
+          for apk in build/app/outputs/flutter-apk/app-*-release.apk; do
+            echo "== $apk"
+            keytool -printcert -jarfile "$apk" | head -n 3
+          done
 
       - uses: actions/upload-artifact@v4
         with:
-          name: CASAL_L_I-apk
-          path: build/app/outputs/flutter-apk/CASAL_L_I.apk
+          name: CASAL_L_I-apks-v2.2
+          path: build/app/outputs/flutter-apk/app-*-release.apk

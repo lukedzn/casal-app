@@ -10,6 +10,7 @@ import '../../core/constants.dart';
 import '../../core/theme.dart';
 import '../../models/pet_model.dart';
 import '../../providers/providers.dart';
+import 'pet_ai_chat_screen.dart';
 import 'pet_avatar_painter.dart';
 import 'pet_minigame_dialog.dart';
 import 'pet_room_painter.dart';
@@ -206,6 +207,7 @@ class _PetScreenState extends ConsumerState<PetScreen> with TickerProviderStateM
 
       _triggerReaction(emoji, bubbleText: bubbleText, mode: mode);
       await ref.read(notificationServiceProvider).schedulePetCareReminder(updated.name);
+      await ref.read(notificationServiceProvider).schedulePetCareCheck(updated);
 
       if (updated.level > oldLevel && mounted) {
         HapticFeedback.heavyImpact();
@@ -1014,6 +1016,29 @@ class _PetScreenState extends ConsumerState<PetScreen> with TickerProviderStateM
                     ),
                   ),
                 ],
+              ),
+              const SizedBox(height: 10),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  onPressed: _busy
+                      ? null
+                      : () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => PetAiChatScreen(pet: pet),
+                            ),
+                          ),
+                  icon: const Text('🤖', style: TextStyle(fontSize: 18)),
+                  label: Text(
+                    'Conversar com ${pet.name} 🤖',
+                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
+                  ),
+                  style: FilledButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    backgroundColor: const Color(0xFF7C3AED),
+                  ),
+                ),
               ),
             ],
           ),

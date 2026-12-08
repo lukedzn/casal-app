@@ -8,6 +8,7 @@ import '../models/couple_quiz_model.dart';
 import '../models/custom_question_model.dart';
 import '../models/daily_question_model.dart';
 import '../models/match_model.dart';
+import '../models/pet_ai_message_model.dart';
 import '../models/pet_model.dart';
 import '../models/reminder_model.dart';
 import '../models/user_model.dart';
@@ -74,9 +75,16 @@ final petProvider = StreamProvider<PetModel?>((ref) {
   return ref.watch(firestoreServiceProvider).streamPet(coupleId);
 });
 
-/// Mural "Lembrei de Você" do casal
-final remindersProvider = StreamProvider<List<ReminderModel>>((ref) {
+/// Histórico do chat com o Pet IA (compartilhado pelo casal)
+final petAiMessagesProvider = StreamProvider<List<PetAiMessageModel>>((ref) {
   final user = ref.watch(currentUserProvider).valueOrNull;
+  final coupleId = user?.coupleId;
+  if (coupleId == null || coupleId.isEmpty) return Stream.value([]);
+  return ref.watch(firestoreServiceProvider).streamPetAiMessages(coupleId);
+});
+
+/// Mural "Lembrei de Você" do casal
+final remindersProvider = StreamProvider<List<ReminderModel>>((ref) {  final user = ref.watch(currentUserProvider).valueOrNull;
   final coupleId = user?.coupleId;
   if (coupleId == null || coupleId.isEmpty) return Stream.value([]);
   return ref.watch(firestoreServiceProvider).streamReminders(coupleId);

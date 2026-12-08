@@ -10,6 +10,7 @@ import '../models/daily_question_model.dart';
 import '../models/reminder_model.dart';
 import '../models/user_model.dart';
 import '../providers/providers.dart';
+import '../services/update_service.dart';
 import 'capsule/capsule_list_screen.dart';
 import 'match/match_list_screen.dart';
 import 'pet/pet_screen.dart';
@@ -48,6 +49,10 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
   bool _notificationsEnabled = true;
   bool _checkedNotifications = false;
   bool _dismissedNotifBanner = false;
+  UpdateInfo? _updateInfo;
+  bool _checkingUpdate = false;
+  bool _updateDialogShown = false;
+  String _installedVersion = '';
 
   @override
   void initState() {
@@ -81,6 +86,76 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
         _checkedNotifications = true;
       });
     }
+    // Verificação de atualização (no máximo 1x por dia, silenciosa).
+    _checkForUpdate();
+  }
+
+  /// Verifica se há versão nova no GitHub. Com `force: true` ignora o
+  /// limite de 1x por dia (botão "Verificar atualização").
+  /// Retorna o resultado da verificação, ou null se pulou/falhou.
+  Future<UpdateInfo?> _checkForUpdate({bool force = false}) async {
+    if (_checkingUpdate) return _updateInfo;
+    _checkingUpdate = true;
+    try {
+      final installed = await UpdateService.currentVersionLabel();
+      final info = await UpdateService().checkForUpdate(
+        notifications: ref.read(notificationServiceProvider),
+        force: force,
+      );
+      if (!mounted) return info;
+      setState(() {
+        if (installed.isNotEmpty) _installedVersion = installed;
+        if (info != null) _updateInfo = info;
+      });
+      if (info != null && info.isUpdateAvailable && !_updateDialogShown) {
+        _updateDialogShown = true;
+        _showUpdateDialog(info);
+      } else if (force && info != null && !info.isUpdateAvailable) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Você já está na versão mais recente (${info.current}) ✅'),
+            backgroundColor: const Color(0xFF10B981),
+          ),
+        );
+      } else if (force && info == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Não foi possível verificar a atualização agora. Tente quando estiver online. 📶'),
+            backgroundColor: Color(0xFFD97706),
+          ),
+        );
+      }
+      return info;
+    } finally {
+      _checkingUpdate = false;
+    }
+  }
+
+  void _showUpdateDialog(UpdateInfo info) {
+    if (!mounted) return;
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Nova versão disponível 💕'),
+        content: Text(
+          'A versão ${info.latest} do CASAL L&I já está pronta '
+          '(você está na ${info.current}). Atualize para receber as novidades!',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Depois'),
+          ),
+          FilledButton(
+            onPressed: () {
+              Navigator.of(ctx).pop();
+              UpdateService.openActionsPage();
+            },
+            child: const Text('Atualizar agora'),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _refreshNotificationStatus() async {
@@ -730,6 +805,64 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
                   },
                   icon: const Icon(Icons.send_to_mobile_rounded),
                   label: const Text('Testar Notificação Agora'),
+                ),
+                const SizedBox(height: 12),
+                const Divider(height: 1),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    const Icon(Icons.system_update_rounded, color: AppTheme.primaryColor),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        _installedVersion.isEmpty
+                            ? 'Versão instalada: carregando…'
+                            : 'Versão instalada: $_installedVersion',
+                        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                  ],
+                ),
+                if (_updateInfo != null && _updateInfo!.isUpdateAvailable) ...[
+                  const SizedBox(height: 8),
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFF1F2),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: const Color(0xFFFECDD3)),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.new_releases_rounded, color: AppTheme.primaryColor),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Nova versão ${_updateInfo!.latest} disponível! 💕',
+                            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: () {
+                            Navigator.of(ctx).pop();
+                            UpdateService.openActionsPage();
+                          },
+                          child: const Text('Atualizar'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: _checkingUpdate
+                      ? null
+                      : () async {
+                          await _checkForUpdate(force: true);
+                          if (ctx.mounted) setModalState(() {});
+                        },
+                  icon: const Icon(Icons.refresh_rounded),
+                  label: Text(_checkingUpdate ? 'Verificando…' : 'Verificar atualização'),
                 ),
               ],
             ),
