@@ -4,18 +4,24 @@ import 'package:flutter/material.dart';
 
 import '../../core/constants.dart';
 
-/// Geometria da pandinha copiada da prévia web (previa-pandinha-pou):
-/// R é a unidade da prévia e a bolota tem centro em (0, 8) no espaço local
-/// do painter. Corpo 1,27× mais largo que alto (RX = 1.12R, RY = 0.88R);
-/// o rosto é desenhado dentro do espaço achatado, igual à prévia.
+/// Geometria da pandinha — estrutura Jigglypuff (redesign 2026-12-09):
+/// R é a unidade e a bolota tem centro em (0, 8) no espaço local do
+/// painter. Corpo quase esférico tipo balão, 1,10× mais largo que alto
+/// (RX = 1.02R, RY = 0.93R) — antes era 1,27× achatado (RX = 1.12R,
+/// RY = 0.88R). Olhos BEM maiores estilo Jigglypuff (20 × 22,5, antes
+/// 11,8 × 13,2), manchas pretas ajustadas aos olhos maiores, topetinho
+/// enrolado na testa. Técnica: desenho 2D em canvas com aspecto 3D
+/// simulado (degradês, brilho, sombra) — NÃO é modelo 3D real.
 const double _pandaR = 62.0;
 const Offset _pandaBallCenter = Offset(0, 8);
 
 /// Desenha o bichinho estilo Mochi Kawaii / Pou / Talking Tom Cat super fofo:
 /// a pandinha é SÓ uma bolota redonda com o rostinho — sem patinhas,
-/// bracinhos, pezinhos ou rabinho. Geometria travada na prévia web
-/// (previa-pandinha-pou): corpo 1,27× mais largo que alto, rosto desenhado
-/// dentro do achatamento, manchas pretas grandes com borda em degradê suave.
+/// bracinhos, pezinhos ou rabinho. Estrutura Jigglypuff: corpo branco quase
+/// esférico tipo balão (1,10× mais largo que alto), olhos enormes e
+/// brilhantes, manchas pretas grandes com borda em degradê suave, orelhas
+/// pretas redondas, boquinha mínima em "w", blush rosa suave e um topetinho
+/// enrolado na testa.
 /// Estética mochi japonês (Mofusand / Sumikko Gurashi): bolota rechonchuda e
 /// macia como um bolinho de arroz, textura matte aveludada, contorno fininho
 /// e claro, rostinho MÍNIMO e delicado, e efeito "squishy" (massinha) na
@@ -136,9 +142,9 @@ class PetAvatarPainter extends CustomPainter {
       ..strokeJoin = StrokeJoin.round;
 
     // 1. Sombra no chão
-    // A pandinha é mais achatada (base em y = 62,6): a sombra fica em 71.
+    // A pandinha Jigglypuff é quase esférica (base em y = 65,6): a sombra fica em 74.
     canvas.drawOval(
-      Rect.fromCenter(center: Offset(0, isPanda ? 71.0 : 78.0), width: 102 - breathOffset * 2, height: 18),
+      Rect.fromCenter(center: Offset(0, isPanda ? 74.0 : 78.0), width: (isPanda ? 94 : 102) - breathOffset * 2, height: 18),
       Paint()..color = Colors.black.withOpacity(0.12),
     );
 
@@ -243,14 +249,15 @@ class PetAvatarPainter extends CustomPainter {
         ? 0.45 + ((happyFace ? 0.60 : 0.45) - 0.45) * fi
         : 0.38 + (((moodKey == 'radiante' || happyFace) ? 0.65 : 0.38) - 0.38) * fi;
     if (isPanda) {
-      // Blush da prévia: elipse com degradê rosa pastel (±0.55R, +0.30R do
-      // centro da bolota), mais um centro mais vivo por cima.
+      // Blush Jigglypuff: elipse com degradê rosa pastel (±0.60R, +0.36R do
+      // centro da bolota — mais para fora/baixo, para não sumir atrás das
+      // manchas maiores), mais um centro mais vivo por cima.
       for (final side in [-1.0, 1.0]) {
-        final blushCenter = Offset(side * 0.55 * _pandaR, _pandaBallCenter.dy + 0.30 * _pandaR);
+        final blushCenter = Offset(side * 0.60 * _pandaR, _pandaBallCenter.dy + 0.36 * _pandaR);
         final blushRect = Rect.fromCenter(
           center: blushCenter,
-          width: 0.21 * _pandaR * 2 * blushBoost,
-          height: 0.14 * _pandaR * 2 * blushBoost,
+          width: 0.23 * _pandaR * 2 * blushBoost,
+          height: 0.15 * _pandaR * 2 * blushBoost,
         );
         final blushGrad = Paint()
           ..shader = RadialGradient(
@@ -289,15 +296,16 @@ class PetAvatarPainter extends CustomPainter {
       canvas.drawLine(const Offset(-12, -59), const Offset(-9, -49), stripe);
       canvas.drawLine(const Offset(12, -59), const Offset(9, -49), stripe);
     } else if (species == PetSpecies.pandinha) {
-      // Manchas pretas ovais GRANDES ao redor dos olhos — iguais às da
-      // prévia (travada): ovais grandes com degradê grafite e borda suave
-      // que some no branco, levemente inclinadas (topo para dentro).
+      // Manchas pretas ovais GRANDES ao redor dos olhos — ajustadas aos
+      // olhos estilo Jigglypuff (maiores): 0.36R × 0.46R (antes 0.295R ×
+      // 0.40R), com degradê grafite e borda suave que some no branco,
+      // levemente inclinadas (topo para dentro).
       for (final side in [-1.0, 1.0]) {
         final patchCenter = Offset(side * 0.42 * _pandaR, _pandaBallCenter.dy - 0.03 * _pandaR);
         final patchRect = Rect.fromCenter(
           center: patchCenter,
-          width: 0.295 * _pandaR * 2,
-          height: 0.40 * _pandaR * 2,
+          width: 0.36 * _pandaR * 2,
+          height: 0.46 * _pandaR * 2,
         );
         final patchGrad = Paint()
           ..shader = const RadialGradient(
@@ -481,7 +489,7 @@ class PetAvatarPainter extends CustomPainter {
       canvas.drawCircle(Offset(nx, 3), 1.4, nozzle);
     }
     canvas.restore();
-    // 2. Jatos de água caindo do chuveiro até o topo da bolota (y = −46.6).
+    // 2. Jatos de água caindo do chuveiro até o topo da bolota (y = −49,6).
     final jet = Paint()
       ..color = const Color(0xFF7DD3FC).withOpacity(0.65)
       ..strokeWidth = 1.8
@@ -489,19 +497,20 @@ class PetAvatarPainter extends CustomPainter {
     for (var i = 0; i < 5; i++) {
       final x0 = -70 + i * 6.0;
       final wobble = sin(breathValue * 2 * pi + i * 1.1) * 1.5;
-      canvas.drawLine(Offset(x0, -84), Offset(x0 + wobble + 4, -48), jet);
-      canvas.drawCircle(Offset(x0 + wobble + 4, -46), 1.6, jet);
+      canvas.drawLine(Offset(x0, -84), Offset(x0 + wobble + 4, -52), jet);
+      canvas.drawCircle(Offset(x0 + wobble + 4, -50), 1.6, jet);
     }
     // 3. Espuma branca no topo da cabeça (montinho de espuma, como na foto).
-    // Prévia: espuma na linha do topo da bolota (y ≈ −43), não flutuando acima.
+    // Espuma na linha do topo da bolota Jigglypuff (y ≈ −46, topo em −49,6
+    // no centro), não flutuando acima.
     final foam = Paint()..color = Colors.white.withOpacity(0.95);
     final foamShine = Paint()..color = Colors.white;
     const foamBlobs = [
-      (-19.8, -42.1, 8.4),
-      (-6.2, -46.1, 10.4),
-      (8.7, -45.2, 8.9),
-      (19.8, -41.4, 7.0),
-      (0.0, -41.4, 8.0),
+      (-19.8, -45.1, 8.4),
+      (-6.2, -49.1, 10.4),
+      (8.7, -48.2, 8.9),
+      (19.8, -44.4, 7.0),
+      (0.0, -44.4, 8.0),
     ];
     for (final (fx, fy, fr) in foamBlobs) {
       canvas.drawCircle(Offset(fx, fy + bob * 1.2), fr, foam);
@@ -543,7 +552,7 @@ class PetAvatarPainter extends CustomPainter {
     ];
     for (var i = 0; i < baseFoam.length; i++) {
       final (bx, br) = baseFoam[i];
-      final by = 61.3 + sin(breathValue * 2 * pi + i * 1.7) * 1.5;
+      final by = 65.0 + sin(breathValue * 2 * pi + i * 1.7) * 1.5;
       final puff = Paint()
         ..shader = const RadialGradient(
           center: Alignment(-0.30, -0.35),
@@ -660,15 +669,16 @@ class PetAvatarPainter extends CustomPainter {
     }
   }
 
-  /// Bolota Mochi Kawaii da pandinha — nas medidas exatas da prévia
-  /// (previa-pandinha-pou): corpo 1,27× mais largo que alto (RX = 1.12R,
-  /// RY = 0.88R, R = 62), degradê radial bem suave (branco quente, quase
-  /// sem sombra cinza), brilho especular amplo e bem fraco no topo (aspecto
-  /// matte), sombra ambiente rosada bem leve embaixo e contorno fininho em
-  /// malva claro — nada de traço preto pesado. As orelhas ficam ATRÁS da
-  /// bolota, como na prévia (desenhadas aqui, antes do corpo). O rosto é
-  /// desenhado fora daqui, nas mesmas coordenadas — sem escala interna, para
-  /// corpo e rosto usarem o mesmo espaço achatado da prévia.
+  /// Bolota da pandinha com estrutura Jigglypuff: corpo quase esférico
+  /// tipo balão, 1,10× mais largo que alto (RX = 1.02R, RY = 0.93R, R = 62
+  /// — antes 1,27× achatado), degradê radial bem suave (branco quente,
+  /// quase sem sombra cinza), brilho especular amplo e bem fraco no topo
+  /// (aspecto matte), sombra ambiente rosada bem leve embaixo e contorno
+  /// fininho em malva claro — nada de traço preto pesado. As orelhas ficam
+  /// ATRÁS da bolota (desenhadas aqui, antes do corpo). O rosto é desenhado
+  /// fora daqui, nas mesmas coordenadas — sem escala interna, para corpo e
+  /// rosto usarem o mesmo espaço da bolota. O topetinho enrolado é desenhado
+  /// no fim, por cima do corpo.
   void _drawPandaBall(
     Canvas canvas,
     Color furLight,
@@ -677,26 +687,28 @@ class PetAvatarPainter extends CustomPainter {
     Color outlineColor,
   ) {
     const center = _pandaBallCenter;
-    // Elipse da bolota: 1,27× mais larga que alta.
+    // Elipse da bolota Jigglypuff: 1,10× mais larga que alta (quase
+    // esférica, bem inflada e macia — topo em y = −49,6, base em y = 65,6).
     final bodyRect = Rect.fromCenter(
       center: center,
-      width: 2 * 1.12 * _pandaR,
-      height: 2 * 0.88 * _pandaR,
+      width: 2 * 1.02 * _pandaR,
+      height: 2 * 0.93 * _pandaR,
     );
 
-    // Orelhas pretas redondas atrás da bolota (prévia: ±0.65R, −0.74R do
-    // centro, raio 0.29R, degradê matte).
+    // Orelhas pretas redondas atrás da bolota (Jigglypuff: ±0.68R, −0.80R
+    // do centro, raio 0.30R, degradê matte — mais altas e para fora, para
+    // acompanharem a bolota mais redonda e alta).
     for (final side in [-1.0, 1.0]) {
-      final earCenter = Offset(side * 0.65 * _pandaR, center.dy - 0.74 * _pandaR);
+      final earCenter = Offset(side * 0.68 * _pandaR, center.dy - 0.80 * _pandaR);
       final earGrad = Paint()
         ..shader = const RadialGradient(
           center: Alignment(-0.30, -0.35),
           radius: 0.55,
           colors: [Color(0xFF55505C), Color(0xFF35313D), Color(0xFF262330)],
           stops: [0.0, 0.6, 1.0],
-        ).createShader(Rect.fromCircle(center: earCenter, radius: 0.29 * _pandaR));
+        ).createShader(Rect.fromCircle(center: earCenter, radius: 0.30 * _pandaR));
       canvas.drawOval(
-        Rect.fromCenter(center: earCenter, width: 2 * 0.29 * _pandaR, height: 2 * 0.29 * 0.95 * _pandaR),
+        Rect.fromCenter(center: earCenter, width: 2 * 0.30 * _pandaR, height: 2 * 0.30 * 0.95 * _pandaR),
         earGrad,
       );
     }
@@ -711,13 +723,13 @@ class PetAvatarPainter extends CustomPainter {
         ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3.5),
     );
 
-    // Degradê radial da prévia (luz de cima-esquerda → sombra rosada leve).
+    // Degradê radial (luz de cima-esquerda → sombra rosada leve).
     // Centro e raio convertidos para o Alignment do Flutter (fração da
-    // metade do retângulo): centro (−0.35R, −0.45R) → Alignment(−0.31, −0.51).
+    // metade do retângulo): centro (−0.35R, −0.45R) → Alignment(−0.34, −0.48).
     final bodyGrad = Paint()
       ..shader = const RadialGradient(
-        center: Alignment(-0.31, -0.51),
-        radius: 0.77,
+        center: Alignment(-0.34, -0.48),
+        radius: 0.80,
         colors: [
           Color(0xFFFFFEFB),
           Color(0xFFFDFBF4),
@@ -742,7 +754,7 @@ class PetAvatarPainter extends CustomPainter {
     // Brilho especular (sheen) da prévia: luz ampla e bem fraca no
     // topo-esquerdo, inclinada −0.45 rad — aspecto matte, sem brilho forte.
     canvas.save();
-    canvas.translate(-22, -19);
+    canvas.translate(-20, -21);
     canvas.rotate(-0.45);
     final sheen = Paint()
       ..shader = const RadialGradient(
@@ -757,7 +769,7 @@ class PetAvatarPainter extends CustomPainter {
 
     // Luz de contorno (rim light) rosada suave na borda inferior-direita.
     canvas.drawArc(
-      Rect.fromCenter(center: center, width: 135.9, height: 106.2),
+      Rect.fromCenter(center: center, width: 123.5, height: 112.3),
       0.15,
       1.35,
       false,
@@ -776,6 +788,50 @@ class PetAvatarPainter extends CustomPainter {
         ..color = outlineColor
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.6,
+    );
+
+    // Topetinho enrolado estilo Jigglypuff na testa. Não aparece com
+    // lacinho, coroa, chapéu de festa ou auréola (ocupam o topo da testa)
+    // nem no banho (a espuma cobre a testa).
+    if (accessory == PetAccessory.nenhum ||
+        accessory == PetAccessory.cachecol ||
+        accessory == PetAccessory.fone ||
+        accessory == PetAccessory.oculos) {
+      if (interactionMode != 'bathing') _drawPandaTuft(canvas, outlineColor);
+    }
+  }
+
+  /// Topetinho enrolado estilo Jigglypuff na testa da pandinha: uma mecha
+  /// pequena em forma de vírgula, enrolada para a direita, branca com
+  /// contorninho malva para se ler sobre o corpo branco. Base em (0, −48),
+  /// no topo da bolota (y = −49,6); ponta em (7, −61).
+  void _drawPandaTuft(Canvas canvas, Color outlineColor) {
+    final tuft = Path()
+      ..moveTo(-5, -48)
+      ..cubicTo(-8, -58, -2, -63, 4, -61)
+      ..cubicTo(9, -59, 9, -53, 4, -51)
+      ..cubicTo(1, -50, -2, -49, -5, -48)
+      ..close();
+    canvas.drawPath(tuft, Paint()..color = const Color(0xFFFFFEFB));
+    canvas.drawPath(
+      tuft,
+      Paint()
+        ..color = outlineColor
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5
+        ..strokeJoin = StrokeJoin.round,
+    );
+    // Vincinho interno do enrolado.
+    canvas.drawArc(
+      Rect.fromCircle(center: const Offset(2, -57), radius: 3.2),
+      0.1 * pi,
+      0.9 * pi,
+      false,
+      Paint()
+        ..color = outlineColor.withOpacity(0.55)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.2
+        ..strokeCap = StrokeCap.round,
     );
   }
 
@@ -985,10 +1041,11 @@ class PetAvatarPainter extends CustomPainter {
     // 1. OLHOS — na pandinha, nas medidas da prévia: olhos em (±24, 7.4).
     if (isSleeping || isBlinking) {
       if (isMochi) {
-        // Olhos fechados (dormindo/piscando): arco ∪ suave, igual à prévia.
+        // Olhos fechados (dormindo/piscando): arco ∪ suave, maior para
+        // acompanhar os olhos Jigglypuff (raio 5.0, antes 3.2).
         for (final ex in [-24.0, 24.0]) {
           canvas.drawArc(
-            Rect.fromCircle(center: Offset(ex, 5.7), radius: 3.2),
+            Rect.fromCircle(center: Offset(ex, 6.0), radius: 5.0),
             0.15 * pi,
             0.70 * pi,
             false,
@@ -1007,10 +1064,10 @@ class PetAvatarPainter extends CustomPainter {
       }
     } else if (isLoving) {
       // Apaixonado: coraçõezinhos no lugar dos olhos, pulsando de leve.
-      // Prévia: coração de largura 2.3 × R*0.085 ≈ 12.1 (size 8.6 no painter),
-      // pulso ±14%, cor #ff5f9e.
+      // Jigglypuff: coração maior (size 12, antes 8.6) para acompanhar os
+      // olhos enormes, pulso ±14%, cor #ff5f9e.
       final pulse = 1 + sin(breathValue * 4 * pi) * 0.14;
-      final heartSize = isMochi ? 8.6 : 15.0;
+      final heartSize = isMochi ? 12.0 : 15.0;
       final heartX = isMochi ? 24.0 : 23.0;
       // O coração do painter tem o centro visual ~1.7 abaixo do ponto de
       // referência; na pandinha o ponto fica em 9.5 para o coração ocupar
@@ -1031,10 +1088,10 @@ class PetAvatarPainter extends CustomPainter {
         // Vinco da pálpebra pesada (prévia: centro (ex, ey − er*1.25),
         // raio er*0.95, inclinado ±0.10, opacidade droop*0.65).
         canvas.save();
-        canvas.translate(ex, 0.4);
+        canvas.translate(ex, -0.5);
         canvas.rotate(ex < 0 ? -0.10 : 0.10);
         canvas.drawArc(
-          Rect.fromCircle(center: Offset.zero, radius: 5.3),
+          Rect.fromCircle(center: Offset.zero, radius: 7.0),
           1.12 * pi,
           0.76 * pi,
           false,
@@ -1048,10 +1105,11 @@ class PetAvatarPainter extends CustomPainter {
       }
     } else if (isPurring || isExcited || interactionMode == 'laughing' || moodKey == 'radiante' || isBathing || eatingHappy) {
       if (isMochi && isBathing) {
-        // Banho: olhinhos fechados de contentamento (arco ∪), igual à prévia.
+        // Banho: olhinhos fechados de contentamento (arco ∪), maior para
+        // acompanhar os olhos Jigglypuff (raio 5.0, antes 3.5).
         for (final ex in [-24.0, 24.0]) {
           canvas.drawArc(
-            Rect.fromCircle(center: Offset(ex, 6.2), radius: 3.5),
+            Rect.fromCircle(center: Offset(ex, 6.5), radius: 5.0),
             0.18 * pi,
             0.64 * pi,
             false,
@@ -1059,11 +1117,12 @@ class PetAvatarPainter extends CustomPainter {
           );
         }
       } else if (isMochi) {
-        // Olhinhos felizes ^ ^ — o arco cresce com faceIntensity.
-        final r = 3.7 * (0.7 + 0.3 * faceIntensity);
+        // Olhinhos felizes ^ ^ — o arco cresce com faceIntensity, maior
+        // para acompanhar os olhos Jigglypuff (raio 6.0, antes 3.7).
+        final r = 6.0 * (0.7 + 0.3 * faceIntensity);
         for (final ex in [-24.0, 24.0]) {
           canvas.drawArc(
-            Rect.fromCircle(center: Offset(ex, 8.9), radius: r),
+            Rect.fromCircle(center: Offset(ex, 9.5), radius: r),
             1.08 * pi,
             0.84 * pi,
             false,
@@ -1095,9 +1154,10 @@ class PetAvatarPainter extends CustomPainter {
     // 2. SOBRANCELHAS EXPRESSIVAS — na pandinha são só um tracinho sutil
     // que reage: pidão levanta a pontinha de dentro, feliz faz arco suave.
     if (species == PetSpecies.pandinha) {
-      // Sobrancelhas da prévia: dois tracinhos sutis acima dos olhos
-      // (±24.8, −24.2). Pidão levanta a pontinha de dentro, feliz faz arco
-      // suave; no resto ficam quase invisíveis (opacidade 0.18).
+      // Sobrancelhas: dois tracinhos sutis acima dos olhos (±24.8, −27.5),
+      // subidos para ficarem acima das manchas maiores. Pidão levanta a
+      // pontinha de dentro, feliz faz arco suave; no resto ficam quase
+      // invisíveis (opacidade 0.18).
       final pleading = moodKey == 'faminto' || moodKey == 'carente';
       final happyBrow = interactionMode == 'purring' ||
           interactionMode == 'loving' ||
@@ -1110,11 +1170,11 @@ class PetAvatarPainter extends CustomPainter {
         ..strokeCap = StrokeCap.round;
       // Pontinha de dentro (perto do centro) levantada quando está pidão.
       final lBrow = Path()
-        ..moveTo(-37.2, pleading ? -21.1 : -24.2)
-        ..quadraticBezierTo(-24.8, pleading ? -29.1 : (happyBrow ? -27.3 : -26.0), -13.0, pleading ? -26.1 : -24.2);
+        ..moveTo(-37.2, pleading ? -24.5 : -27.5)
+        ..quadraticBezierTo(-24.8, pleading ? -32.5 : (happyBrow ? -30.5 : -29.5), -13.0, pleading ? -29.5 : -27.5);
       final rBrow = Path()
-        ..moveTo(37.2, pleading ? -21.1 : -24.2)
-        ..quadraticBezierTo(24.8, pleading ? -29.1 : (happyBrow ? -27.3 : -26.0), 13.0, pleading ? -26.1 : -24.2);
+        ..moveTo(37.2, pleading ? -24.5 : -27.5)
+        ..quadraticBezierTo(24.8, pleading ? -32.5 : (happyBrow ? -30.5 : -29.5), 13.0, pleading ? -29.5 : -27.5);
       canvas.drawPath(lBrow, browPaint);
       canvas.drawPath(rBrow, browPaint);
     } else if (moodKey == 'faminto' || moodKey == 'carente' || moodKey == 'sujinho' || moodKey == 'cansado') {
@@ -1392,61 +1452,65 @@ class PetAvatarPainter extends CustomPainter {
     canvas.drawCircle(center + const Offset(3.0, 3.5), 1.4, Paint()..color = Colors.white);
   }
 
-  /// Olho da pandinha nas medidas da prévia: elipse 0.095R × 0.106R com
-  /// degradê marrom escuro, reflexo da janela e brilho triplo.
+  /// Olho da pandinha estilo Jigglypuff: ENORME e brilhante — elipse
+  /// 20 × 22,5 (0.16R × 0.18R, antes 11,8 × 13,2), ocupando bem mais do
+  /// rosto dentro da mancha preta. Degradê verde-água escuro (o aqua do
+  /// Jigglypuff, escurecido para manter o panda: #2E6B7A → #123B47 →
+  /// #08181F), reflexo da janela e brilho triplo grande.
   /// Micro-movimento: o olhar passeia devagar e o brilho principal pulsa.
-  /// Faminto: olhos pidões 1.38× maiores (igual à prévia).
+  /// Faminto: olhos pidões 1.38× maiores (27,6 × 31, ainda dentro da
+  /// mancha 44,6 × 57).
   /// Sem [sparkles], desenha só o olho — é o caso do sonolento, onde a
   /// prévia esconde os brilhos (olho quase fechado).
   void _drawPandaEye(Canvas canvas, Offset center, {bool sparkles = true}) {
     final pleading = moodKey == 'faminto' ? 1.38 : 1.0;
-    final look = Offset(sin(breathValue * pi) * 1.4, cos(breathValue * 2 * pi) * 0.8);
+    final look = Offset(sin(breathValue * pi) * 2.0, cos(breathValue * 2 * pi) * 1.2);
     final sparkle = 1 + sin(breathValue * 2 * pi) * 0.12;
     canvas.save();
     canvas.translate(center.dx + look.dx, center.dy + look.dy);
     canvas.scale(pleading);
-    // Olho: elipse 0.095R × 0.106R com degradê marrom escuro.
+    // Olho: elipse 20 × 22,5 com degradê verde-água escuro.
     final eyeGrad = Paint()
       ..shader = const RadialGradient(
         center: Alignment(-0.26, -0.39),
         radius: 0.5,
-        colors: [Color(0xFF6B4A38), Color(0xFF2E2019), Color(0xFF0F0A08)],
+        colors: [Color(0xFF2E6B7A), Color(0xFF123B47), Color(0xFF08181F)],
         stops: [0.0, 0.45, 1.0],
-      ).createShader(const Rect.fromCircle(center: Offset.zero, radius: 6.8));
+      ).createShader(const Rect.fromCircle(center: Offset.zero, radius: 11.5));
     canvas.drawOval(
-      Rect.fromCenter(center: Offset.zero, width: 11.8, height: 13.2),
+      Rect.fromCenter(center: Offset.zero, width: 20.0, height: 22.5),
       eyeGrad,
     );
     if (sparkles) {
       // Reflexo da janela no olho (painelzinho claro, canto superior direito).
       canvas.save();
-      canvas.translate(2.0, -3.1);
+      canvas.translate(3.2, -5.0);
       canvas.rotate(0.35);
       canvas.drawRect(
-        Rect.fromCenter(center: Offset.zero, width: 2.4, height: 1.8),
+        Rect.fromCenter(center: Offset.zero, width: 3.8, height: 2.9),
         Paint()..color = Colors.white.withOpacity(0.55),
       );
       canvas.drawRect(
-        Rect.fromCenter(center: Offset.zero, width: 0.24, height: 1.8),
+        Rect.fromCenter(center: Offset.zero, width: 0.38, height: 2.9),
         Paint()..color = const Color(0xFF1E1419).withOpacity(0.35),
       );
       canvas.drawRect(
-        Rect.fromCenter(center: Offset.zero, width: 2.4, height: 0.24),
+        Rect.fromCenter(center: Offset.zero, width: 3.8, height: 0.38),
         Paint()..color = const Color(0xFF1E1419).withOpacity(0.35),
       );
       canvas.restore();
       // Brilho principal (pulsa), segundo brilho e terceiro brilho.
-      canvas.drawCircle(Offset(-1.9, -2.5), 1.9 * sparkle, Paint()..color = Colors.white.withOpacity(0.98));
-      canvas.drawCircle(const Offset(2.0, 1.3), 0.9, Paint()..color = Colors.white.withOpacity(0.9));
-      canvas.drawCircle(const Offset(-0.3, 3.1), 0.6, Paint()..color = Colors.white.withOpacity(0.85));
+      canvas.drawCircle(Offset(-3.0, -4.0), 3.0 * sparkle, Paint()..color = Colors.white.withOpacity(0.98));
+      canvas.drawCircle(const Offset(3.2, 2.1), 1.4, Paint()..color = Colors.white.withOpacity(0.9));
+      canvas.drawCircle(const Offset(-0.5, 5.0), 1.0, Paint()..color = Colors.white.withOpacity(0.85));
     }
     canvas.restore();
   }
 
   void _drawScarf(Canvas canvas) {
     // Na pandinha o rosto fica mais baixo (boca em y = 22.6): o cachecol
-    // desce 22 para o "pescoço" da bolota, sem cobrir a boca.
-    final yOff = species == PetSpecies.pandinha ? 22.0 : 0.0;
+    // desce 26 para o "pescoço" da bolota Jigglypuff, sem cobrir a boca.
+    final yOff = species == PetSpecies.pandinha ? 26.0 : 0.0;
     final hangH = species == PetSpecies.pandinha ? 18.0 : 24.0;
     final scarfPaint = Paint()..color = const Color(0xFFE11D48);
     final stripe = Paint()..color = const Color(0xFFFDE68A);
@@ -1492,21 +1556,22 @@ class PetAvatarPainter extends CustomPainter {
       ..strokeWidth = 6.5
       ..strokeCap = StrokeCap.round;
     final arc = Path()
-      ..moveTo(-40, -38)
-      ..cubicTo(-48, -72, 48, -72, 40, -38);
+      ..moveTo(-44, -36)
+      ..cubicTo(-52, -74, 52, -74, 44, -36);
     canvas.drawPath(arc, band);
     final cupPaint = Paint()..color = const Color(0xFFE11D48);
     canvas.drawRRect(
-      RRect.fromRectAndRadius(const Rect.fromCenter(center: Offset(-40, -38), width: 16, height: 30), const Radius.circular(8)),
+      RRect.fromRectAndRadius(const Rect.fromCenter(center: Offset(-44, -36), width: 16, height: 30), const Radius.circular(8)),
       cupPaint,
     );
     canvas.drawRRect(
-      RRect.fromRectAndRadius(const Rect.fromCenter(center: Offset(40, -38), width: 16, height: 30), const Radius.circular(8)),
+      RRect.fromRectAndRadius(const Rect.fromCenter(center: Offset(44, -36), width: 16, height: 30), const Radius.circular(8)),
       cupPaint,
     );
   }
 
-  /// Óculos da pandinha: lentes sobre os olhinhos (±24, 7.4).
+  /// Óculos da pandinha: lentes sobre os olhinhos (±24, 7.4) — lentes
+  /// 34 × 26, maiores para os olhos Jigglypuff (antes 28 × 20).
   void _drawPandaGlasses(Canvas canvas) {
     final lens = Paint()..color = const Color(0xFF0F172A);
     final frame = Paint()
@@ -1514,11 +1579,11 @@ class PetAvatarPainter extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeWidth = 3.0;
     final l = RRect.fromRectAndRadius(
-      const Rect.fromCenter(center: Offset(-24, 7.4), width: 28, height: 20),
+      const Rect.fromCenter(center: Offset(-24, 7.4), width: 34, height: 26),
       const Radius.circular(7),
     );
     final r = RRect.fromRectAndRadius(
-      const Rect.fromCenter(center: Offset(24, 7.4), width: 28, height: 20),
+      const Rect.fromCenter(center: Offset(24, 7.4), width: 34, height: 26),
       const Radius.circular(7),
     );
     canvas.drawRRect(l, lens);
@@ -1530,8 +1595,8 @@ class PetAvatarPainter extends CustomPainter {
       ..color = Colors.white.withOpacity(0.45)
       ..strokeWidth = 2.5
       ..strokeCap = StrokeCap.round;
-    canvas.drawLine(const Offset(-31, 1.4), const Offset(-25, 11.4), glint);
-    canvas.drawLine(const Offset(13, 1.4), const Offset(19, 11.4), glint);
+    canvas.drawLine(const Offset(-34, 0.0), const Offset(-27, 12.0), glint);
+    canvas.drawLine(const Offset(15, 0.0), const Offset(22, 12.0), glint);
   }
 
   void _drawHeadAccessoryInner(Canvas canvas) {
