@@ -797,7 +797,7 @@ class PetAvatarPainter extends CustomPainter {
       // Orelhas pretas redondas no topo da bolota — iguais às da foto de
       // referência: redondas, bem visíveis e juntinhas no topo.
       final pandaEarStroke = Paint()
-        ..color = outlineColor
+        ..color = stroke.color
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.6;
       canvas.drawCircle(const Offset(-38, -52), 17, outerPaint);
@@ -1063,7 +1063,7 @@ class PetAvatarPainter extends CustomPainter {
     } else if (interactionMode == 'laughing' || interactionMode == 'excited') {
       // Boca aberta feliz rindo com linguinha fofa! No "animado" ela abre
       // junto com faceIntensity, como um gritinho de alegria.
-      final open = interactionMode == 'excited' ? 12 + 8 * faceIntensity : 18;
+      final open = interactionMode == 'excited' ? 12 + 8 * faceIntensity : 18.0;
       final mouth = Path()
         ..moveTo(-10, 0)
         ..quadraticBezierTo(0, open, 10, 0)
