@@ -60,11 +60,19 @@ Um espaço íntimo e seguro para o casal com **Cápsula do Tempo (Envelopes Secr
    `main` → rode a Action **Build APK** → o usuário recebe o aviso e
    instala o APK novo por cima do antigo (mesma chave de assinatura, os
    dados do casal são mantidos).
-5. **🐼 Pandinha bolinha:** a espécie pandinha foi redesenhada como uma
-   bolota redondinha e fofa — corpo e cabeça fundidos numa só esfera
-   branca com degradê 3D, orelhas pretas redondas, manchas pretas grandes
-   ao redor dos olhos, olhões escuros brilhantes, bochechas rosadas e
-   patinhas pretas juntinhas na frente. Para usar: aba **Nome & Espécie**
+5. **🐼 Pandinha bolinha (estilo Pou / Mochi Kawaii):** a espécie pandinha
+   é só uma bolota redondinha e fofa — corpo e cabeça fundidos numa só
+   esfera branca macia, sem patinhas: orelhas pretas redondas, manchas
+   pretas grandes ao redor dos olhos, olhinhos escuros brilhantes com
+   micro-movimento, sobrancelhas sutis que reagem, bochechas rosadas que
+   crescem quando ela está feliz e squash-and-stretch de massinha na
+   respiração e no toque. Animações do rostinho: **comendo** (morango
+   igual ao vídeo de referência), **banho** (chuveirinho com espuma e
+   bolhas), **carinho**, **dormindo**, **apaixonado** (olhinhos de coração
+   quando o parceiro cuida dela), **animado** (pulinhos de alegria ao
+   subir de nível ou jogar), **sonolento** (piscadas lentas) e **faminto**
+   (olhinhos pidões + barriguinha roncando). As expressões entram e saem
+   aos poucos, sem cortes bruscos. Para usar: aba **Nome & Espécie**
    do pet → "Trocar bichinho" → **Pandinha** → "Salvar Nome e Espécie".
    As outras espécies não mudaram.
 

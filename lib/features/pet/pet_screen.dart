@@ -27,6 +27,12 @@ class _PetScreenState extends ConsumerState<PetScreen> with TickerProviderStateM
   late final AnimationController _bounceController;
   // Progresso da animação de comer (morango): 0..1, dura o tempo da reação.
   late final AnimationController _eatController;
+  // Mistura suave da expressão da reação (0 = rosto base, 1 = expressão
+  // cheia): as expressões "acendem" e "apagam" aos poucos, sem cortes.
+  late final AnimationController _faceController;
+  // Última ação do pet já vista: quando o PARCEIRO cuida dele, a bolinha
+  // fica apaixonada (olhinhos de coração).
+  DateTime? _lastSeenActionAt;
   Timer? _refreshTimer;
   bool _isBlinking = false;
   bool _busy = false;
@@ -79,6 +85,13 @@ class _PetScreenState extends ConsumerState<PetScreen> with TickerProviderStateM
       duration: const Duration(milliseconds: 2600),
     );
 
+    // Transição suave de expressão: 350ms para "acender" ou "apagar" o rosto
+    // da reação (olhos ^ ^, blush, corações).
+    _faceController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 350),
+    );
+
     _scheduleNextBlink();
 
     _refreshTimer = Timer.periodic(const Duration(seconds: 20), (_) {
@@ -92,12 +105,24 @@ class _PetScreenState extends ConsumerState<PetScreen> with TickerProviderStateM
 
   /// Piscar com intervalo natural e aleatório (2,8s–5,2s) e fechamento rápido
   /// (~120ms), como um piscar de verdade — em vez de um timer fixo de 3,6s.
+  /// Sonolento ('cansado'): piscadas lentas e longas (350ms); dormindo: nem
+  /// pisca, porque o olho já está fechado.
   void _scheduleNextBlink() {
-    final delay = 2800 + Random().nextInt(2400);
+    final mood = ref.read(petProvider).valueOrNull?.moodKey;
+    if (mood == 'dormindo') {
+      Future.delayed(const Duration(seconds: 3), () {
+        if (!mounted) return;
+        _scheduleNextBlink();
+      });
+      return;
+    }
+    final sleepy = mood == 'cansado';
+    final delay = sleepy ? 1600 + Random().nextInt(1000) : 2800 + Random().nextInt(2400);
+    final closeMs = sleepy ? 350 : 120;
     Future.delayed(Duration(milliseconds: delay), () {
       if (!mounted) return;
       setState(() => _isBlinking = true);
-      Future.delayed(const Duration(milliseconds: 120), () {
+      Future.delayed(Duration(milliseconds: closeMs), () {
         if (mounted) setState(() => _isBlinking = false);
       });
       _scheduleNextBlink();
@@ -109,6 +134,7 @@ class _PetScreenState extends ConsumerState<PetScreen> with TickerProviderStateM
     _breathController.dispose();
     _bounceController.dispose();
     _eatController.dispose();
+    _faceController.dispose();
     _refreshTimer?.cancel();
     _adoptNameController.dispose();
     super.dispose();
@@ -123,6 +149,15 @@ class _PetScreenState extends ConsumerState<PetScreen> with TickerProviderStateM
   }) {
     HapticFeedback.lightImpact();
     if (jump) _bounceController.forward(from: 0);
+    if (mode == 'excited') {
+      // Animado: pulinho duplo de alegria.
+      Future.delayed(const Duration(milliseconds: 500), () {
+        if (mounted) _bounceController.forward(from: 0);
+      });
+    }
+    // A expressão da reação "acende" aos poucos (350ms) em vez de trocar
+    // de repente.
+    if (mode != 'idle') _faceController.forward(from: 0);
     // Comendo: roda a animação do morango do início ao fim da reação.
     if (mode == 'eating') {
       _eatController.duration = Duration(milliseconds: durationMs);
@@ -135,9 +170,14 @@ class _PetScreenState extends ConsumerState<PetScreen> with TickerProviderStateM
     });
     Future.delayed(Duration(milliseconds: durationMs), () {
       if (mounted && _floatingEmoji == emoji) {
-        setState(() {
-          _floatingEmoji = null;
-          _interactionMode = 'idle';
+        // A expressão "apaga" aos poucos antes de voltar ao rosto base.
+        _faceController.reverse().then((_) {
+          if (mounted && _floatingEmoji == emoji) {
+            setState(() {
+              _floatingEmoji = null;
+              _interactionMode = 'idle';
+            });
+          }
         });
       }
     });
@@ -253,6 +293,11 @@ class _PetScreenState extends ConsumerState<PetScreen> with TickerProviderStateM
             duration: const Duration(seconds: 4),
           ),
         );
+        // Subiu de nível: pulinhos de alegria (só a pandinha tem o modo
+        // "animado"; as outras espécies riem como antes).
+        if (updated.species == PetSpecies.pandinha) {
+          _triggerReaction('🎉', bubbleText: 'Subi de nível! Ebaaa! 🎉', mode: 'excited', durationMs: 2000);
+        }
       }
     } catch (e) {
       if (mounted) {
@@ -356,7 +401,7 @@ class _PetScreenState extends ConsumerState<PetScreen> with TickerProviderStateM
       actionText: 'jogou com ${pet.name} ($score pts)',
       emoji: '🎮',
       bubbleText: 'Amei brincar! Fizemos $score pontos! 🏆',
-      mode: 'laughing',
+      mode: pet.species == PetSpecies.pandinha ? 'excited' : 'laughing',
       happinessDelta: 26,
       energyDelta: -14,
       hygieneDelta: -8,
@@ -711,6 +756,28 @@ class _PetScreenState extends ConsumerState<PetScreen> with TickerProviderStateM
   }
 
   Widget _buildTamagotchiView(PetModel pet) {
+    // Quando o PARCEIRO cuida do pet, a bolinha fica apaixonada: olhinhos
+    // de coração. Detecta pela última ação registrada no Firestore.
+    final lastAt = pet.lastActionAt;
+    if (lastAt != null && _lastSeenActionAt != lastAt) {
+      final isFirstSeen = _lastSeenActionAt == null;
+      _lastSeenActionAt = lastAt;
+      final myId = ref.read(currentUserProvider).valueOrNull?.id;
+      final isPartner = myId != null && pet.lastActionByUid != null && pet.lastActionByUid != myId;
+      final isFresh = DateTime.now().difference(lastAt).inMinutes < 5;
+      if (!isFirstSeen && isPartner && isFresh && !pet.isSleeping) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) {
+            _triggerReaction(
+              '😍',
+              bubbleText: '${pet.lastActionByName ?? 'Seu amor'} cuidou de mim! Amo vocês! 💕',
+              mode: 'loving',
+              durationMs: 2600,
+            );
+          }
+        });
+      }
+    }
     final isNight = pet.isSleeping;
     final bubbleText = _customBubbleText ?? pet.moodMessage;
 
@@ -872,7 +939,7 @@ class _PetScreenState extends ConsumerState<PetScreen> with TickerProviderStateM
                           onTapUp: (d) => _handlePetTap(d, 210, pet),
                           onPanUpdate: (_) => _handlePetRub(pet),
                           child: AnimatedBuilder(
-                            animation: Listenable.merge([_breathController, _bounceController, _eatController]),
+                            animation: Listenable.merge([_breathController, _bounceController, _eatController, _faceController]),
                             builder: (_, __) {
                               // Pulinho com squash-and-stretch: a bolinha achata
                               // ao sair do chão, estica no alto do pulo e volta
@@ -904,6 +971,7 @@ class _PetScreenState extends ConsumerState<PetScreen> with TickerProviderStateM
                                         breathValue: _breathEased,
                                         interactionMode: _interactionMode,
                                         eatPhase: _interactionMode == 'eating' ? _eatController.value : 0.0,
+                                        faceIntensity: _faceController.value,
                                       ),
                                     ),
                                   ),
