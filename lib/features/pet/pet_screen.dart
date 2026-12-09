@@ -25,6 +25,8 @@ class PetScreen extends ConsumerStatefulWidget {
 class _PetScreenState extends ConsumerState<PetScreen> with TickerProviderStateMixin {
   late final AnimationController _breathController;
   late final AnimationController _bounceController;
+  // Progresso da animação de comer (morango): 0..1, dura o tempo da reação.
+  late final AnimationController _eatController;
   Timer? _refreshTimer;
   bool _isBlinking = false;
   bool _busy = false;
@@ -70,6 +72,13 @@ class _PetScreenState extends ConsumerState<PetScreen> with TickerProviderStateM
       duration: const Duration(milliseconds: 480),
     );
 
+    // Animação do morango (comer): a duração é ajustada a cada reação para
+    // acompanhar o tempo do modo 'eating' (ex.: 2600ms no menu de comidas).
+    _eatController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 2600),
+    );
+
     _scheduleNextBlink();
 
     _refreshTimer = Timer.periodic(const Duration(seconds: 20), (_) {
@@ -99,6 +108,7 @@ class _PetScreenState extends ConsumerState<PetScreen> with TickerProviderStateM
   void dispose() {
     _breathController.dispose();
     _bounceController.dispose();
+    _eatController.dispose();
     _refreshTimer?.cancel();
     _adoptNameController.dispose();
     super.dispose();
@@ -113,6 +123,11 @@ class _PetScreenState extends ConsumerState<PetScreen> with TickerProviderStateM
   }) {
     HapticFeedback.lightImpact();
     if (jump) _bounceController.forward(from: 0);
+    // Comendo: roda a animação do morango do início ao fim da reação.
+    if (mode == 'eating') {
+      _eatController.duration = Duration(milliseconds: durationMs);
+      _eatController.forward(from: 0);
+    }
     setState(() {
       _floatingEmoji = emoji;
       _interactionMode = mode;
@@ -857,7 +872,7 @@ class _PetScreenState extends ConsumerState<PetScreen> with TickerProviderStateM
                           onTapUp: (d) => _handlePetTap(d, 210, pet),
                           onPanUpdate: (_) => _handlePetRub(pet),
                           child: AnimatedBuilder(
-                            animation: Listenable.merge([_breathController, _bounceController]),
+                            animation: Listenable.merge([_breathController, _bounceController, _eatController]),
                             builder: (_, __) {
                               // Pulinho com squash-and-stretch: a bolinha achata
                               // ao sair do chão, estica no alto do pulo e volta
@@ -888,6 +903,7 @@ class _PetScreenState extends ConsumerState<PetScreen> with TickerProviderStateM
                                         isBlinking: _isBlinking,
                                         breathValue: _breathEased,
                                         interactionMode: _interactionMode,
+                                        eatPhase: _interactionMode == 'eating' ? _eatController.value : 0.0,
                                       ),
                                     ),
                                   ),

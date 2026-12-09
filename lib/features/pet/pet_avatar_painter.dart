@@ -19,6 +19,7 @@ class PetAvatarPainter extends CustomPainter {
     required this.isBlinking,
     required this.breathValue,
     this.interactionMode = 'idle', // idle, purring, laughing, eating, bathing
+    this.eatPhase = 0.0, // 0..1 progresso da animação de comer (só pandinha)
   });
 
   final PetSpecies species;
@@ -27,6 +28,7 @@ class PetAvatarPainter extends CustomPainter {
   final bool isBlinking;
   final double breathValue; // 0..1
   final String interactionMode;
+  final double eatPhase;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -212,18 +214,18 @@ class PetAvatarPainter extends CustomPainter {
       canvas.drawLine(const Offset(-12, -59), const Offset(-9, -49), stripe);
       canvas.drawLine(const Offset(12, -59), const Offset(9, -49), stripe);
     } else if (species == PetSpecies.pandinha) {
-      // Manchas pretas pequenas e suaves ao redor dos olhos — estilo mochi:
-      // menores, menos inclinadas e num grafite suave, não preto chapado.
-      final patch = Paint()..color = const Color(0xFF35313B);
+      // Manchas pretas ovais GRANDES ao redor dos olhos — iguais às da foto
+      // de referência (travada): ovais grandes e escuras, levemente inclinadas.
+      final patch = Paint()..color = const Color(0xFF2E2C30);
       canvas.save();
-      canvas.translate(-22, -21);
-      canvas.rotate(-0.20);
-      canvas.drawOval(Rect.fromCenter(center: Offset.zero, width: 26, height: 33), patch);
+      canvas.translate(-24, -20);
+      canvas.rotate(-0.18);
+      canvas.drawOval(Rect.fromCenter(center: Offset.zero, width: 30, height: 42), patch);
       canvas.restore();
       canvas.save();
-      canvas.translate(22, -21);
-      canvas.rotate(0.20);
-      canvas.drawOval(Rect.fromCenter(center: Offset.zero, width: 26, height: 33), patch);
+      canvas.translate(24, -20);
+      canvas.rotate(0.18);
+      canvas.drawOval(Rect.fromCenter(center: Offset.zero, width: 30, height: 42), patch);
       canvas.restore();
     }
 
@@ -249,14 +251,14 @@ class PetAvatarPainter extends CustomPainter {
             : 0.38;
     // Mochi: rosa pastel bem suave, não rosa choque.
     final blush = Paint()..color = const Color(0xFFFFA8BE).withOpacity(blushOpacity);
-    final blushW = (isPanda ? 24.0 : 17.0) * blushBoost;
-    final blushH = (isPanda ? 13.0 : 10.0) * blushBoost;
-    canvas.drawOval(Rect.fromCenter(center: Offset(-36, -2), width: blushW, height: blushH), blush);
-    canvas.drawOval(Rect.fromCenter(center: Offset(36, -2), width: blushW, height: blushH), blush);
+    final blushW = (isPanda ? 26.0 : 17.0) * blushBoost;
+    final blushH = (isPanda ? 14.0 : 10.0) * blushBoost;
+    canvas.drawOval(Rect.fromCenter(center: Offset(-38, 4), width: blushW, height: blushH), blush);
+    canvas.drawOval(Rect.fromCenter(center: Offset(38, 4), width: blushW, height: blushH), blush);
     if (isPanda) {
       final blushCore = Paint()..color = const Color(0xFFFFC2D1).withOpacity(0.5);
-      canvas.drawOval(Rect.fromCenter(center: const Offset(-36, -2), width: 14, height: 8), blushCore);
-      canvas.drawOval(Rect.fromCenter(center: const Offset(36, -2), width: 14, height: 8), blushCore);
+      canvas.drawOval(Rect.fromCenter(center: const Offset(-38, 4), width: 15, height: 8), blushCore);
+      canvas.drawOval(Rect.fromCenter(center: const Offset(38, 4), width: 15, height: 8), blushCore);
     }
 
     // 9. Olhos expressivos 3D estilo Tom Cat + Sobrancelhas + Boca
@@ -287,21 +289,154 @@ class PetAvatarPainter extends CustomPainter {
       canvas.drawCircle(const Offset(-28, -2), 4, dirt);
     }
 
-    // 11. Efeitos de rosto da pandinha estilo Pou: bolhas de banho, coraçõezinhos
-    // de carinho e "Zzz" de dormir flutuando ao redor da bolota.
+    // 11. Efeitos de rosto da pandinha estilo Pou: morango ao comer, chuveiro
+    // e espuma no banho, coraçõezinhos de carinho e "Zzz" de dormir.
     if (isPanda) {
       if (interactionMode == 'bathing') _drawBathBubbles(canvas);
       if (interactionMode == 'purring') _drawLoveHearts(canvas);
       if (moodKey == 'dormindo') _drawSleepZzz(canvas);
+      if (interactionMode == 'eating') _drawStrawberry(canvas);
     }
 
     canvas.restore();
   }
 
-  /// Bolhas de espuma do banho flutuando ao redor da bolota (sobe e desce
-  /// devagar com a respiração).
+  /// Morango da animação de comer, igual ao vídeo de referência: o morango
+  /// sobe até a boca, é mordido, mastigado (com uma gotinha de suco) e some
+  /// depois de engolido (eatPhase 0..1).
+  void _drawStrawberry(Canvas canvas) {
+    final phase = eatPhase;
+    // Gotinha de suco vermelho caindo do canto da boca (0.55–0.70).
+    if (phase >= 0.55 && phase < 0.72) {
+      final t = (phase - 0.55) / 0.17;
+      final dropPaint = Paint()..color = const Color(0xFFE11D48).withOpacity(0.9 * (1 - t));
+      canvas.drawCircle(Offset(15, 12 + t * 22), 3.2 - t, dropPaint);
+    }
+    if (phase >= 0.70) return; // engolido: o morango some.
+
+    // Posição: sobe de baixo até a boca, depois fica na boca mordendo.
+    double sy;
+    double sx = 0;
+    double sScale = 1.0;
+    bool bitten = false;
+    if (phase < 0.25) {
+      final t = phase / 0.25;
+      sy = 108 - t * 88; // de y=108 até y=20
+      sx = sin(t * pi) * 6;
+    } else if (phase < 0.38) {
+      sy = 20 - (phase - 0.25) / 0.13 * 14; // entra na boca (y=20 → y=6)
+    } else {
+      sy = 6;
+      bitten = true; // mordido: menor e com a marquinha da mordida
+      sScale = 0.72;
+    }
+
+    canvas.save();
+    canvas.translate(sx, sy);
+    canvas.scale(sScale);
+
+    // Corpo do morango (vermelho, formato de coração invertido).
+    final body = Path()
+      ..moveTo(0, -12)
+      ..cubicTo(12, -12, 15, -2, 11, 7)
+      ..cubicTo(8, 14, 3, 18, 0, 18)
+      ..cubicTo(-3, 18, -8, 14, -11, 7)
+      ..cubicTo(-15, -2, -12, -12, 0, -12)
+      ..close();
+    canvas.drawPath(body, Paint()..color = const Color(0xFFE11D48));
+    // Sementinhas claras.
+    final seed = Paint()..color = const Color(0xFFFDE68A);
+    for (final s in [const Offset(-7, -4), const Offset(7, -4), const Offset(0, 2), const Offset(-8, 5), const Offset(8, 5), const Offset(0, 10)]) {
+      canvas.drawCircle(s, 1.3, seed);
+    }
+    // Folhinhas verdes no topo + cabinho.
+    final leaf = Paint()..color = const Color(0xFF16A34A);
+    canvas.drawOval(Rect.fromCenter(center: const Offset(-6, -12), width: 10, height: 5), leaf);
+    canvas.drawOval(Rect.fromCenter(center: const Offset(6, -12), width: 10, height: 5), leaf);
+    canvas.drawOval(Rect.fromCenter(center: const Offset(0, -14), width: 8, height: 5), leaf);
+    canvas.drawLine(
+      const Offset(0, -15),
+      const Offset(2, -21),
+      Paint()
+        ..color = const Color(0xFF15803D)
+        ..strokeWidth = 2.2
+        ..strokeCap = StrokeCap.round,
+    );
+    // Marquinha da mordida (meia-lua branca no canto superior esquerdo).
+    if (bitten) {
+      canvas.drawCircle(const Offset(-9, -9), 5.5, Paint()..color = const Color(0xFFFFFBEB));
+    }
+    canvas.restore();
+  }
+
+  /// Banho igual à foto de referência: chuveirinho no canto superior
+  /// esquerdo com jatos de água, espuma no topo da cabeça e bolhas ao redor.
   void _drawBathBubbles(Canvas canvas) {
     final bob = sin(breathValue * 2 * pi);
+    // 1. Chuveirinho metálico no canto superior esquerdo.
+    final metal = Paint()
+      ..color = const Color(0xFF94A3B8)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 7
+      ..strokeCap = StrokeCap.round;
+    final metalLight = Paint()
+      ..color = const Color(0xFFE2E8F0)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3
+      ..strokeCap = StrokeCap.round;
+    canvas.drawLine(const Offset(-102, -112), const Offset(-66, -96), metal);
+    canvas.drawLine(const Offset(-102, -114), const Offset(-66, -98), metalLight);
+    // Cabeça do chuveiro (disco metálico inclinado).
+    canvas.save();
+    canvas.translate(-58, -92);
+    canvas.rotate(0.35);
+    final headGrad = Paint()
+      ..shader = const RadialGradient(
+        colors: [Color(0xFFF1F5F9), Color(0xFFCBD5E1), Color(0xFF94A3B8)],
+      ).createShader(const Rect.fromLTWH(-18, -9, 36, 18));
+    canvas.drawOval(Rect.fromCenter(center: Offset.zero, width: 36, height: 18), headGrad);
+    canvas.drawOval(
+      Rect.fromCenter(center: Offset.zero, width: 36, height: 18),
+      Paint()
+        ..color = const Color(0xFF64748B)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.6,
+    );
+    // Furinhos do chuveiro.
+    final nozzle = Paint()..color = const Color(0xFF475569);
+    for (final nx in [-12.0, -6.0, 0.0, 6.0, 12.0]) {
+      canvas.drawCircle(Offset(nx, 3), 1.4, nozzle);
+    }
+    canvas.restore();
+    // 2. Jatos de água caindo do chuveiro até o topo da bolota.
+    final jet = Paint()
+      ..color = const Color(0xFF7DD3FC).withOpacity(0.65)
+      ..strokeWidth = 1.8
+      ..strokeCap = StrokeCap.round;
+    for (var i = 0; i < 5; i++) {
+      final x0 = -70 + i * 6.0;
+      final wobble = sin(breathValue * 2 * pi + i * 1.1) * 1.5;
+      canvas.drawLine(Offset(x0, -84), Offset(x0 + wobble + 4, -58), jet);
+      canvas.drawCircle(Offset(x0 + wobble + 4, -56), 1.6, jet);
+    }
+    // 3. Espuma branca no topo da cabeça (montinho de espuma, como na foto).
+    final foam = Paint()..color = Colors.white.withOpacity(0.95);
+    final foamShine = Paint()..color = Colors.white;
+    const foamBlobs = [
+      (-34.0, -60.0, 9.0),
+      (-16.0, -66.0, 11.0),
+      (2.0, -64.0, 10.0),
+      (20.0, -62.0, 9.0),
+      (34.0, -58.0, 7.0),
+      (-46.0, -54.0, 6.0),
+      (44.0, -54.0, 6.0),
+      (-6.0, -70.0, 7.0),
+    ];
+    for (final (fx, fy, fr) in foamBlobs) {
+      canvas.drawCircle(Offset(fx, fy + bob * 1.2), fr, foam);
+      canvas.drawCircle(Offset(fx - fr * 0.3, fy - fr * 0.3 + bob * 1.2), fr * 0.25, foamShine);
+    }
+    // 4. Bolhas de espuma flutuando ao redor da bolota.
     final bubblePaint = Paint()..color = Colors.white.withOpacity(0.92);
     final bubbleStroke = Paint()
       ..color = const Color(0xFF7DD3FC).withOpacity(0.7)
@@ -313,7 +448,6 @@ class PetAvatarPainter extends CustomPainter {
       (58.0, -46.0, 9.0),
       (-64.0, 4.0, 8.0),
       (64.0, 0.0, 12.0),
-      (0.0, -76.0, 10.0),
       (-34.0, -70.0, 6.5),
       (36.0, -68.0, 7.0),
     ];
@@ -594,16 +728,16 @@ class PetAvatarPainter extends CustomPainter {
       canvas.drawRRect(right, stroke);
       canvas.restore();
     } else if (species == PetSpecies.pandinha) {
-      // Orelhas pretas pequenas e redondas no topo da bolota, estilo mochi:
-      // menores e mais juntinhas, com traço fininho e suave.
+      // Orelhas pretas redondas no topo da bolota — iguais às da foto de
+      // referência: redondas, bem visíveis e juntinhas no topo.
       final pandaEarStroke = Paint()
         ..color = outlineColor
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.6;
-      canvas.drawCircle(const Offset(-37, -50), 15, outerPaint);
-      canvas.drawCircle(const Offset(-37, -50), 15, pandaEarStroke);
-      canvas.drawCircle(const Offset(37, -50), 15, outerPaint);
-      canvas.drawCircle(const Offset(37, -50), 15, pandaEarStroke);
+      canvas.drawCircle(const Offset(-38, -52), 17, outerPaint);
+      canvas.drawCircle(const Offset(-38, -52), 17, pandaEarStroke);
+      canvas.drawCircle(const Offset(38, -52), 17, outerPaint);
+      canvas.drawCircle(const Offset(38, -52), 17, pandaEarStroke);
     } else {
       canvas.save();
       canvas.translate(-22, -62);
@@ -660,6 +794,9 @@ class PetAvatarPainter extends CustomPainter {
     final isPurring = interactionMode == 'purring';
     final isSleeping = moodKey == 'dormindo';
 
+    // Olhinhos felizes ^ ^ durante a mastigação (igual ao vídeo do morango).
+    final eatingHappy = isEating && eatPhase >= 0.38 && eatPhase < 0.82;
+
     // 1. OLHOS
     if (isSleeping || isBlinking) {
       final l = Path()
@@ -670,8 +807,8 @@ class PetAvatarPainter extends CustomPainter {
         ..quadraticBezierTo(22, -16, 31, -24);
       canvas.drawPath(l, eyeArc);
       canvas.drawPath(r, eyeArc);
-    } else if (isPurring || interactionMode == 'laughing' || moodKey == 'radiante' || isBathing || isEating) {
-      // Olhinhos felizes ^ ^ — carinho, risada, banho e comendo (de olhinho
+    } else if (isPurring || interactionMode == 'laughing' || moodKey == 'radiante' || isBathing || eatingHappy) {
+      // Olhinhos felizes ^ ^ — carinho, risada, banho e mastigando (de olhinho
       // fechado de contentamento, estilo Talking Tom).
       final l = Path()
         ..moveTo(-31, -20)
@@ -683,8 +820,9 @@ class PetAvatarPainter extends CustomPainter {
       canvas.drawPath(r, eyeArc);
     } else {
       // Olhos 3D estilo Talking Tom fofo (esclera branca + íris colorida + pupila + brilho duplo!)
-      _draw3DEye(canvas, const Offset(-21, -25), irisColor, outlineColor);
-      _draw3DEye(canvas, const Offset(21, -25), irisColor, outlineColor);
+      // Na pandinha os olhinhos ficam DENTRO das manchas pretas grandes.
+      _draw3DEye(canvas, const Offset(-23, -22), irisColor, outlineColor);
+      _draw3DEye(canvas, const Offset(23, -22), irisColor, outlineColor);
     }
 
     // 2. SOBRANCELHAS EXPRESSIVAS (a pandinha bolinha não tem sobrancelhas na referência)
@@ -730,7 +868,66 @@ class PetAvatarPainter extends CustomPainter {
     }
 
     // 4. BOQUINHA EXPRESSIVA
-    if (isEating) {
+    if (isEating && isMochi) {
+      // Sequência do vídeo do morango (eatPhase 0..1):
+      // 0–0.25 morango sobe • 0.25–0.38 boca abre • 0.38–0.70 mastiga
+      // com olhos ^ ^ • 0.70–0.82 engole • 0.82–0.92 lambe os lábios
+      // • 0.92–1 sorriso satisfeito.
+      if (eatPhase < 0.25) {
+        // Boquinha "w" curiosa esperando o morango chegar.
+        final wSmile = Path()
+          ..moveTo(-12, 1)
+          ..quadraticBezierTo(-6, 10, 0, 1)
+          ..quadraticBezierTo(6, 10, 12, 1);
+        canvas.drawPath(wSmile, linePaint);
+      } else if (eatPhase < 0.38) {
+        // Boca bem aberta para morder o morango.
+        final mouth = Path()
+          ..moveTo(-11, 0)
+          ..quadraticBezierTo(0, 20, 11, 0)
+          ..close();
+        canvas.drawPath(mouth, Paint()..color = const Color(0xFF9F1239));
+        canvas.drawPath(mouth, linePaint);
+      } else if (eatPhase < 0.70) {
+        // Mastigando: a boca abre e fecha no ritmo, com linguinha.
+        final chew = sin(eatPhase * 36.0);
+        final mouthH = 8 + chew * 5;
+        final mouth = Path()
+          ..moveTo(-11, 0)
+          ..quadraticBezierTo(0, 6 + mouthH, 11, 0)
+          ..close();
+        canvas.drawPath(mouth, Paint()..color = const Color(0xFF9F1239));
+        canvas.drawOval(
+          Rect.fromCenter(center: Offset(0, 3 + mouthH * 0.45), width: 12, height: 6),
+          Paint()..color = const Color(0xFFFB7185),
+        );
+        canvas.drawPath(mouth, linePaint);
+      } else if (eatPhase < 0.82) {
+        // Engolindo: boquinha fechada em biquinho.
+        canvas.drawCircle(const Offset(0, 4), 3.0, linePaint);
+      } else if (eatPhase < 0.92) {
+        // Lambendo os lábios: a linguinha rosa varre a boca da esquerda
+        // para a direita.
+        final t = (eatPhase - 0.82) / 0.10;
+        final lx = -8 + t * 16;
+        canvas.drawOval(
+          Rect.fromCenter(center: Offset(lx, 4), width: 10, height: 6),
+          Paint()..color = const Color(0xFFFB7185),
+        );
+        final lipLine = Path()
+          ..moveTo(-12, 1)
+          ..quadraticBezierTo(-6, 9, 0, 1)
+          ..quadraticBezierTo(6, 9, 12, 1);
+        canvas.drawPath(lipLine, linePaint);
+      } else {
+        // Sorriso satisfeito (boquinha "w" maior, de contentamento).
+        final wSmile = Path()
+          ..moveTo(-13, 0)
+          ..quadraticBezierTo(-6, 11, 0, 1)
+          ..quadraticBezierTo(6, 11, 13, 0);
+        canvas.drawPath(wSmile, linePaint);
+      }
+    } else if (isEating) {
       // Mastigando: a boca abre e fecha no ritmo da respiração, com linguinha.
       final chew = sin(breathValue * 8 * pi);
       final mouthH = 10 + chew * 6;
@@ -797,17 +994,16 @@ class PetAvatarPainter extends CustomPainter {
   void _draw3DEye(Canvas canvas, Offset center, Color irisColor, Color outline) {
     if (species == PetSpecies.pandinha) {
       // Olhos pequenos e brilhantes da pandinha mochi, com brilho duplo —
-      // ficam dentro da mancha preta, como na referência. Anel sutil ao
-      // redor do olho dá profundidade sem pesar.
+      // ficam dentro da mancha preta grande, como na foto de referência.
       canvas.drawOval(
-        Rect.fromCenter(center: center, width: 17, height: 21),
+        Rect.fromCenter(center: center, width: 18, height: 22),
         Paint()
           ..color = const Color(0xFF000000).withOpacity(0.12)
           ..style = PaintingStyle.stroke
           ..strokeWidth = 1.2,
       );
       canvas.drawOval(
-        Rect.fromCenter(center: center, width: 15, height: 19),
+        Rect.fromCenter(center: center, width: 16, height: 20),
         Paint()..color = const Color(0xFF171717),
       );
       // Reflexo da janela no olho (meia-lua de luz em cima).
