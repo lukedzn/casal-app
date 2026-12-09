@@ -109,6 +109,7 @@ class _PetScreenState extends ConsumerState<PetScreen> with TickerProviderStateM
     String? bubbleText,
     String mode = 'purring',
     bool jump = true,
+    int durationMs = 1600,
   }) {
     HapticFeedback.lightImpact();
     if (jump) _bounceController.forward(from: 0);
@@ -117,7 +118,7 @@ class _PetScreenState extends ConsumerState<PetScreen> with TickerProviderStateM
       _interactionMode = mode;
       if (bubbleText != null) _customBubbleText = bubbleText;
     });
-    Future.delayed(const Duration(milliseconds: 1600), () {
+    Future.delayed(Duration(milliseconds: durationMs), () {
       if (mounted && _floatingEmoji == emoji) {
         setState(() {
           _floatingEmoji = null;
@@ -135,13 +136,18 @@ class _PetScreenState extends ConsumerState<PetScreen> with TickerProviderStateM
   }
 
   /// Interação estilo Talking Tom por zona tocada no corpinho do bichinho!
+  /// A pandinha estilo Pou é só uma bolota: qualquer toque nela é carinho.
   void _handlePetTap(TapUpDetails details, double boxHeight, PetModel pet) {
     if (pet.isSleeping) {
       _triggerReaction('💤', bubbleText: 'Zzz... só mais 5 minutinhos... 😴', mode: 'idle', jump: false);
       return;
     }
-    final relY = details.localPosition.dy / boxHeight;
     final rnd = Random();
+    if (pet.species == PetSpecies.pandinha) {
+      _triggerReaction('💖', bubbleText: _headQuotes[rnd.nextInt(_headQuotes.length)], mode: 'purring', jump: true);
+      return;
+    }
+    final relY = details.localPosition.dy / boxHeight;
     if (relY < 0.45) {
       // Cabeça / orelhinhas = cafuné ronronando!
       _triggerReaction('💖', bubbleText: _headQuotes[rnd.nextInt(_headQuotes.length)], mode: 'purring', jump: false);
@@ -185,6 +191,7 @@ class _PetScreenState extends ConsumerState<PetScreen> with TickerProviderStateM
     required String emoji,
     required String bubbleText,
     String mode = 'purring',
+    int reactionMs = 1600,
     double hungerDelta = 0,
     double happinessDelta = 0,
     double energyDelta = 0,
@@ -218,7 +225,7 @@ class _PetScreenState extends ConsumerState<PetScreen> with TickerProviderStateM
             setSleeping: wakingUp ? false : setSleeping,
           );
 
-      _triggerReaction(emoji, bubbleText: bubbleText, mode: mode);
+      _triggerReaction(emoji, bubbleText: bubbleText, mode: mode, durationMs: reactionMs);
       await ref.read(notificationServiceProvider).schedulePetCareReminder(updated.name);
       await ref.read(notificationServiceProvider).schedulePetCareCheck(updated);
 
@@ -295,6 +302,7 @@ class _PetScreenState extends ConsumerState<PetScreen> with TickerProviderStateM
                               emoji: food.emoji,
                               bubbleText: food.reactionText,
                               mode: 'eating',
+                              reactionMs: 2600,
                               hungerDelta: food.hungerGain,
                               happinessDelta: food.happinessGain,
                               hygieneDelta: -4,
@@ -1001,7 +1009,8 @@ class _PetScreenState extends ConsumerState<PetScreen> with TickerProviderStateM
                         actionText: 'deu um banho cheiroso',
                         emoji: '🫧',
                         bubbleText: 'Cheirosinho e brilhando! ✨',
-                        mode: 'laughing',
+                        mode: 'bathing',
+                        reactionMs: 3200,
                         hygieneDelta: 42,
                         happinessDelta: 10,
                         energyDelta: -4,
