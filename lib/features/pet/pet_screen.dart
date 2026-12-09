@@ -25,7 +25,6 @@ class PetScreen extends ConsumerStatefulWidget {
 class _PetScreenState extends ConsumerState<PetScreen> with TickerProviderStateMixin {
   late final AnimationController _breathController;
   late final AnimationController _bounceController;
-  Timer? _blinkTimer;
   Timer? _refreshTimer;
   bool _isBlinking = false;
   bool _busy = false;
@@ -58,26 +57,41 @@ class _PetScreenState extends ConsumerState<PetScreen> with TickerProviderStateM
   @override
   void initState() {
     super.initState();
+    // Respiração lenta e suave (2,8s por ciclo) com curva easeInOut aplicada
+    // no valor que chega ao painter — o movimento desacelera nos extremos,
+    // como uma respiração de verdade.
     _breathController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 2400),
+      duration: const Duration(milliseconds: 2800),
     )..repeat();
 
     _bounceController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 420),
+      duration: const Duration(milliseconds: 480),
     );
 
-    _blinkTimer = Timer.periodic(const Duration(milliseconds: 3600), (_) {
-      if (!mounted) return;
-      setState(() => _isBlinking = true);
-      Future.delayed(const Duration(milliseconds: 150), () {
-        if (mounted) setState(() => _isBlinking = false);
-      });
-    });
+    _scheduleNextBlink();
 
     _refreshTimer = Timer.periodic(const Duration(seconds: 20), (_) {
       if (mounted) setState(() {});
+    });
+  }
+
+  /// Respiração com easeInOut: transforma a fase linear do controller numa
+  /// curva suave (lenta no começo/fim da inspiração e da expiração).
+  double get _breathEased => Curves.easeInOutSine.transform(_breathController.value);
+
+  /// Piscar com intervalo natural e aleatório (2,8s–5,2s) e fechamento rápido
+  /// (~120ms), como um piscar de verdade — em vez de um timer fixo de 3,6s.
+  void _scheduleNextBlink() {
+    final delay = 2800 + Random().nextInt(2400);
+    Future.delayed(Duration(milliseconds: delay), () {
+      if (!mounted) return;
+      setState(() => _isBlinking = true);
+      Future.delayed(const Duration(milliseconds: 120), () {
+        if (mounted) setState(() => _isBlinking = false);
+      });
+      _scheduleNextBlink();
     });
   }
 
@@ -85,7 +99,6 @@ class _PetScreenState extends ConsumerState<PetScreen> with TickerProviderStateM
   void dispose() {
     _breathController.dispose();
     _bounceController.dispose();
-    _blinkTimer?.cancel();
     _refreshTimer?.cancel();
     _adoptNameController.dispose();
     super.dispose();
@@ -624,7 +637,7 @@ class _PetScreenState extends ConsumerState<PetScreen> with TickerProviderStateM
                       accessory: PetAccessory.lacinho,
                       moodKey: 'feliz',
                       isBlinking: _isBlinking,
-                      breathValue: _breathController.value,
+                      breathValue: _breathEased,
                     ),
                   ),
                 ),
@@ -838,20 +851,32 @@ class _PetScreenState extends ConsumerState<PetScreen> with TickerProviderStateM
                           child: AnimatedBuilder(
                             animation: Listenable.merge([_breathController, _bounceController]),
                             builder: (_, __) {
-                              final jump = sin(_bounceController.value * pi) * -22;
+                              // Pulinho com squash-and-stretch: a bolinha achata
+                              // ao sair do chão, estica no alto do pulo e volta
+                              // macia — volume preservado (estica em Y, encolhe em X).
+                              final t = _bounceController.value;
+                              final jump = sin(t * pi) * -22;
+                              final stretch = sin(t * pi) * 0.10 - sin(t * 2 * pi) * 0.06;
+                              final scaleY = 1 + stretch;
+                              final scaleX = 1 - stretch * 0.6;
                               return Transform.translate(
                                 offset: Offset(0, jump),
-                                child: SizedBox(
-                                  width: 215,
-                                  height: 210,
-                                  child: CustomPaint(
-                                    painter: PetAvatarPainter(
-                                      species: pet.species,
-                                      accessory: pet.accessory,
-                                      moodKey: pet.moodKey,
-                                      isBlinking: _isBlinking,
-                                      breathValue: _breathController.value,
-                                      interactionMode: _interactionMode,
+                                child: Transform.scale(
+                                  scaleX: scaleX,
+                                  scaleY: scaleY,
+                                  alignment: Alignment.bottomCenter,
+                                  child: SizedBox(
+                                    width: 215,
+                                    height: 210,
+                                    child: CustomPaint(
+                                      painter: PetAvatarPainter(
+                                        species: pet.species,
+                                        accessory: pet.accessory,
+                                        moodKey: pet.moodKey,
+                                        isBlinking: _isBlinking,
+                                        breathValue: _breathEased,
+                                        interactionMode: _interactionMode,
+                                      ),
                                     ),
                                   ),
                                 ),

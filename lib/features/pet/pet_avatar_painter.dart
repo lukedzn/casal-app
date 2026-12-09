@@ -33,10 +33,12 @@ class PetAvatarPainter extends CustomPainter {
     final scale = min(size.width, size.height) / 215.0;
     // Bolinha: pandinha redondinha estilo a referência (corpo e cabeça fundidos numa esfera).
     final isPanda = species == PetSpecies.pandinha;
+    // Balanço idle sutil só da pandinha: ela "respira" de um lado para o outro.
+    final idleSway = isPanda ? sin(breathValue * 2 * pi) * 0.02 : 0.0;
 
     canvas.save();
     canvas.translate(cx, cy);
-    canvas.rotate(giggleTilt);
+    canvas.rotate(giggleTilt + idleSway);
     canvas.scale(scale);
 
     // Paleta suave 3D por espécie
@@ -112,21 +114,7 @@ class PetAvatarPainter extends CustomPainter {
     // 3. Corpinho: pandinha é uma bolota única (cabeça + corpo fundidos numa esfera fofa);
     // as outras espécies mantêm o corpinho em forma de pêra estilo Talking Tom.
     if (isPanda) {
-      final bodyGrad = Paint()
-        ..shader = RadialGradient(
-          center: const Alignment(-0.25, -0.35),
-          radius: 0.95,
-          colors: [furLight, furMain, furShadow],
-        ).createShader(const Rect.fromLTWH(-66, -58, 132, 132));
-      canvas.drawCircle(const Offset(0, 8), 66, bodyGrad);
-      canvas.drawCircle(
-        const Offset(0, 8),
-        66,
-        Paint()
-          ..color = outlineColor
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2.8,
-      );
+      _drawPandaBall(canvas, furLight, furMain, furShadow, outlineColor);
     } else {
       final bodyPath = Path()
         ..moveTo(-36, 4)
@@ -233,17 +221,23 @@ class PetAvatarPainter extends CustomPainter {
       );
     }
 
-    // Bochechas rosadas fortes na pandinha, como na referência.
+    // Bochechas rosadas fortes na pandinha, como na referência — duas camadas
+    // (base maior e suave + centro mais vivo) para ficarem bem fofinhas.
     final blushOpacity = isPanda
         ? 0.62
         : (moodKey == 'radiante' || interactionMode == 'purring')
             ? 0.65
             : 0.38;
     final blush = Paint()..color = const Color(0xFFFF6B8B).withOpacity(blushOpacity);
-    final blushW = isPanda ? 22.0 : 17.0;
-    final blushH = isPanda ? 12.0 : 10.0;
+    final blushW = isPanda ? 27.0 : 17.0;
+    final blushH = isPanda ? 15.0 : 10.0;
     canvas.drawOval(Rect.fromCenter(center: Offset(-36, -6), width: blushW, height: blushH), blush);
     canvas.drawOval(Rect.fromCenter(center: Offset(36, -6), width: blushW, height: blushH), blush);
+    if (isPanda) {
+      final blushCore = Paint()..color = const Color(0xFFFF8FA3).withOpacity(0.55);
+      canvas.drawOval(Rect.fromCenter(center: const Offset(-36, -6), width: 16, height: 9), blushCore);
+      canvas.drawOval(Rect.fromCenter(center: const Offset(36, -6), width: 16, height: 9), blushCore);
+    }
 
     // 9. Olhos expressivos 3D estilo Tom Cat + Sobrancelhas + Boca
     _drawExpressiveFace(canvas, irisColor, outlineColor);
@@ -274,6 +268,92 @@ class PetAvatarPainter extends CustomPainter {
     }
 
     canvas.restore();
+  }
+
+  /// Bolota 3D macia da pandinha: degradê radial profundo com luz vindo de
+  /// cima-esquerda, sombra ambiente embaixo, brilho especular no topo, luz de
+  /// contorno (rim light) quente na borda inferior-direita e contorno de pelinho
+  /// suave (traço com leve desfoque por baixo do traço nítido).
+  void _drawPandaBall(
+    Canvas canvas,
+    Color furLight,
+    Color furMain,
+    Color furShadow,
+    Color outlineColor,
+  ) {
+    const center = Offset(0, 8);
+    const radius = 66.0;
+
+    // Contorno de pelinho suave: traço desfocado por baixo do traço nítido.
+    canvas.drawCircle(
+      center,
+      radius,
+      Paint()
+        ..color = outlineColor.withOpacity(0.28)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 7
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3.5),
+    );
+
+    // Degradê radial profundo (luz de cima-esquerda → sombra na borda).
+    final bodyGrad = Paint()
+      ..shader = RadialGradient(
+        center: const Alignment(-0.32, -0.42),
+        radius: 1.08,
+        colors: [
+          const Color(0xFFFFFFFF),
+          furLight,
+          furMain,
+          const Color(0xFFE6EBF1),
+          const Color(0xFFD2D9E2),
+        ],
+        stops: const [0.0, 0.28, 0.58, 0.84, 1.0],
+      ).createShader(const Rect.fromLTWH(-66, -58, 132, 132));
+    canvas.drawCircle(center, radius, bodyGrad);
+
+    // Sombra ambiente suave na parte de baixo da bolota (dá o volume 3D).
+    canvas.drawOval(
+      Rect.fromCenter(center: const Offset(0, 52), width: 92, height: 30),
+      Paint()
+        ..color = const Color(0xFF94A3B8).withOpacity(0.20)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6),
+    );
+
+    // Brilho especular grande no topo-esquerdo (luz forte da janela).
+    canvas.drawOval(
+      Rect.fromCenter(center: const Offset(-28, -34), width: 40, height: 22),
+      Paint()
+        ..color = Colors.white.withOpacity(0.85)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5),
+    );
+    canvas.drawOval(
+      Rect.fromCenter(center: const Offset(-30, -36), width: 18, height: 10),
+      Paint()..color = Colors.white.withOpacity(0.95),
+    );
+
+    // Luz de contorno (rim light) quente na borda inferior-direita.
+    canvas.drawArc(
+      Rect.fromCircle(center: center, radius: radius - 1.5),
+      0.15,
+      1.35,
+      false,
+      Paint()
+        ..color = const Color(0xFFFFD9A0).withOpacity(0.55)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 4.5
+        ..strokeCap = StrokeCap.round
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2),
+    );
+
+    // Contorno nítido da bolota.
+    canvas.drawCircle(
+      center,
+      radius,
+      Paint()
+        ..color = outlineColor
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.8,
+    );
   }
 
   void _drawTail(Canvas canvas, Color mainColor, Color shadowColor, Color outline) {
@@ -514,7 +594,7 @@ class PetAvatarPainter extends CustomPainter {
       canvas.drawPath(rb, linePaint);
     }
 
-    // 3. NARIZINHO 3D BRILHANTE
+    // 3. NARIZINHO 3D BRILHANTE (na pandinha: pretinho brilhante com brilho duplo)
     final noseColor = species == PetSpecies.gatinho || species == PetSpecies.coelhinho
         ? const Color(0xFFFF6B95)
         : const Color(0xFF334155);
@@ -526,6 +606,9 @@ class PetAvatarPainter extends CustomPainter {
       ..close();
     canvas.drawPath(nosePath, Paint()..color = noseColor);
     canvas.drawCircle(const Offset(-2, -9.5), 1.6, Paint()..color = Colors.white.withOpacity(0.7));
+    if (species == PetSpecies.pandinha) {
+      canvas.drawCircle(const Offset(2.5, -7.5), 1.1, Paint()..color = Colors.white.withOpacity(0.85));
+    }
 
     // 4. BOQUINHA EXPRESSIVA
     if (interactionMode == 'laughing' || interactionMode == 'eating') {
@@ -548,25 +631,47 @@ class PetAvatarPainter extends CustomPainter {
         ..quadraticBezierTo(0, 1, 7, 7);
       canvas.drawPath(sad, linePaint);
     } else {
-      // Sorriso fofo ":3"
-      final smile = Path()
-        ..moveTo(-10, 1)
-        ..quadraticBezierTo(-5, 9, 0, 1)
-        ..quadraticBezierTo(5, 9, 10, 1);
-      canvas.drawPath(smile, linePaint);
+      // Sorriso fofo ":3" — na pandinha bolinha é uma boquinha em "w" fofa.
+      if (species == PetSpecies.pandinha) {
+        final wSmile = Path()
+          ..moveTo(-12, 1)
+          ..quadraticBezierTo(-6, 10, 0, 1)
+          ..quadraticBezierTo(6, 10, 12, 1);
+        canvas.drawPath(wSmile, linePaint);
+      } else {
+        final smile = Path()
+          ..moveTo(-10, 1)
+          ..quadraticBezierTo(-5, 9, 0, 1)
+          ..quadraticBezierTo(5, 9, 10, 1);
+        canvas.drawPath(smile, linePaint);
+      }
     }
   }
 
   void _draw3DEye(Canvas canvas, Offset center, Color irisColor, Color outline) {
     if (species == PetSpecies.pandinha) {
-      // Olhos enormes e escuros da pandinha bolinha, com brilho duplo, sem esclera
-      // branca — ficam dentro da mancha preta, como na referência.
+      // Olhos enormes e escuros da pandinha bolinha, com brilho triplo, sem esclera
+      // branca — ficam dentro da mancha preta, como na referência. Anel sutil
+      // ao redor do olho dá profundidade 3D.
       canvas.drawOval(
-        Rect.fromCenter(center: center, width: 21, height: 28),
+        Rect.fromCenter(center: center, width: 24, height: 32),
+        Paint()
+          ..color = const Color(0xFF000000).withOpacity(0.18)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.6,
+      );
+      canvas.drawOval(
+        Rect.fromCenter(center: center, width: 22, height: 30),
         Paint()..color = const Color(0xFF171717),
       );
-      canvas.drawCircle(center + const Offset(-4.5, -6), 4.6, Paint()..color = Colors.white);
-      canvas.drawCircle(center + const Offset(4.5, 6.5), 2.0, Paint()..color = Colors.white);
+      // Reflexo da janela no olho (meia-lua de luz em cima).
+      canvas.drawOval(
+        Rect.fromCenter(center: center + const Offset(-2, -8), width: 13, height: 7),
+        Paint()..color = Colors.white.withOpacity(0.28),
+      );
+      canvas.drawCircle(center + const Offset(-5.5, -7), 5.0, Paint()..color = Colors.white);
+      canvas.drawCircle(center + const Offset(5.5, 7.5), 2.2, Paint()..color = Colors.white);
+      canvas.drawCircle(center + const Offset(-1.5, 9.5), 1.3, Paint()..color = Colors.white.withOpacity(0.9));
       return;
     }
 
