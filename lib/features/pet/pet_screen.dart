@@ -862,9 +862,13 @@ class _PetScreenState extends ConsumerState<PetScreen> with TickerProviderStateM
                               // Pulinho com squash-and-stretch: a bolinha achata
                               // ao sair do chão, estica no alto do pulo e volta
                               // macia — volume preservado (estica em Y, encolhe em X).
+                              // Mochi Kawaii: a pandinha achata e estica com exagero
+                              // fofo no pulinho, como massinha sendo apertada.
                               final t = _bounceController.value;
                               final jump = sin(t * pi) * -22;
-                              final stretch = sin(t * pi) * 0.10 - sin(t * 2 * pi) * 0.06;
+                              final isMochiPanda = pet.species == PetSpecies.pandinha;
+                              final stretch = sin(t * pi) * (isMochiPanda ? 0.17 : 0.10) -
+                                  sin(t * 2 * pi) * (isMochiPanda ? 0.09 : 0.06);
                               final scaleY = 1 + stretch;
                               final scaleX = 1 - stretch * 0.6;
                               return Transform.translate(
